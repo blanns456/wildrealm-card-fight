@@ -1,0 +1,200 @@
+export type Realm = 'grove' | 'ember' | 'tide' | 'wild';
+export type Side = 'player' | 'rival';
+
+export interface Card {
+  id: string;
+  name: string;
+  realm: Realm;
+  cost: number;
+  art: number;
+  attack?: number;
+  health?: number;
+  effect?: 'damage' | 'heal';
+  amount?: number;
+  description: string;
+}
+
+export interface Unit {
+  card: Card;
+  health: number;
+}
+
+export interface Fighter {
+  health: number;
+  energy: number;
+  deck: Card[];
+  hand: Card[];
+  units: (Unit | null)[];
+  fatigue: number;
+}
+
+export interface BattleEvent { message: string; type: 'player' | 'rival' | 'combat' | 'system'; }
+export interface Battle {
+  player: Fighter;
+  rival: Fighter;
+  turn: Side;
+  round: number;
+  winner: Side | null;
+  events: BattleEvent[];
+}
+
+export const LANES: { name: string; realm: Realm; icon: string; subtitle: string }[] = [
+  { name: 'Mosswood', realm: 'grove', icon: '✦', subtitle: 'Grove' },
+  { name: 'Cinderlands', realm: 'ember', icon: '♢', subtitle: 'Ember' },
+  { name: 'Moonwater', realm: 'tide', icon: '☾', subtitle: 'Tide' },
+  { name: 'The Wilds', realm: 'wild', icon: '✧', subtitle: 'Any realm' }
+];
+
+export const CARDS: Card[] = [
+  { id: 'beetle', name: 'Mossguard', realm: 'grove', cost: 2, attack: 2, health: 4, art: 0, description: 'A steadfast guardian of the deep woods.' },
+  { id: 'spore', name: 'Spore Seer', realm: 'grove', cost: 1, attack: 1, health: 3, art: 1, description: 'Small in stature, ancient in spirit.' },
+  { id: 'fox', name: 'Thorn Fox', realm: 'grove', cost: 2, attack: 3, health: 2, art: 2, description: 'Swift as a shadow between the trees.' },
+  { id: 'ent', name: 'Elderbark', realm: 'grove', cost: 4, attack: 4, health: 7, art: 3, description: 'The forest rises to defend its roots.' },
+  { id: 'salamander', name: 'Cinderling', realm: 'ember', cost: 1, attack: 2, health: 2, art: 4, description: 'A tiny spark with a dangerous appetite.' },
+  { id: 'golem', name: 'Magma Brute', realm: 'ember', cost: 3, attack: 4, health: 4, art: 5, description: 'Forged in the heart of the mountain.' },
+  { id: 'phoenix', name: 'Ashwing', realm: 'ember', cost: 4, attack: 6, health: 3, art: 6, description: 'A blaze on wings of burning gold.' },
+  { id: 'remedy', name: 'Sun Elixir', realm: 'ember', cost: 1, effect: 'heal', amount: 4, art: 7, description: 'Restore 4 health to one allied creature.' },
+  { id: 'wolf', name: 'Frostfang', realm: 'tide', cost: 2, attack: 3, health: 3, art: 8, description: 'The winter wind given form.' },
+  { id: 'elemental', name: 'Tidecaller', realm: 'tide', cost: 3, attack: 3, health: 6, art: 9, description: 'The currents obey its silent command.' },
+  { id: 'witch', name: 'Moonweaver', realm: 'tide', cost: 2, attack: 2, health: 4, art: 10, description: 'Draws strength from the silver moon.' },
+  { id: 'bolt', name: 'Stormstrike', realm: 'tide', cost: 2, effect: 'damage', amount: 4, art: 11, description: 'Deal 4 damage to one enemy creature.' }
+];
+
+export const MAX_HEALTH = 30;
+export const MAX_HAND = 7;
+export const other = (side: Side): Side => side === 'player' ? 'rival' : 'player';
+export const maxEnergy = (round: number) => Math.min(6, round + 2);
+
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function createFighter(): Fighter {
+  const deck = shuffle([...CARDS, ...CARDS]);
+  // Every opening hand has at least one low-cost creature.
+  const starterIndex = deck.findIndex(card => !card.effect && card.cost <= 2);
+  const starter = deck.splice(starterIndex, 1)[0];
+  return { health: MAX_HEALTH, energy: 3, deck, hand: [starter, ...deck.splice(0, 4)], units: [null, null, null, null], fatigue: 0 };
+}
+
+export function newBattle(): Battle {
+  return {
+    player: createFighter(), rival: createFighter(), turn: 'player', round: 1, winner: null,
+    events: [{ message: 'The duel begins. Choose a card to summon your first creature.', type: 'system' }]
+  };
+}
+
+function log(battle: Battle, message: string, type: BattleEvent['type']): void {
+  battle.events.push({ message, type });
+  if (battle.events.length > 80) battle.events.shift();
+}
+
+export function attackPower(unit: Unit, lane: number): number {
+  const affinity = LANES[lane].realm;
+  return unit.card.attack! + (affinity === unit.card.realm || affinity === 'wild' ? 1 : 0);
+}
+
+export function canPlay(battle: Battle, side: Side, handIndex: number, lane: number): boolean {
+  const fighter = battle[side];
+  const card = fighter.hand[handIndex];
+  if (battle.winner || battle.turn !== side || !card || card.cost > fighter.energy || lane < 0 || lane >= LANES.length) return false;
+  if (card.effect === 'damage') return !!battle[other(side)].units[lane];
+  if (card.effect === 'heal') {
+    const ally = fighter.units[lane];
+    return !!ally && ally.health < ally.card.health!;
+  }
+  return !fighter.units[lane];
+}
+
+export function playCard(battle: Battle, side: Side, handIndex: number, lane: number): boolean {
+  if (!canPlay(battle, side, handIndex, lane)) return false;
+  const fighter = battle[side];
+  const card = fighter.hand.splice(handIndex, 1)[0];
+  const actor = side === 'player' ? 'You' : 'Rival';
+  fighter.energy -= card.cost;
+  if (card.effect === 'damage') {
+    const enemy = battle[other(side)];
+    const target = enemy.units[lane]!;
+    target.health -= card.amount!;
+    log(battle, `${actor} cast${side === 'rival' ? 's' : ''} ${card.name} on ${target.card.name}.`, side);
+    if (target.health <= 0) {
+      enemy.units[lane] = null;
+      log(battle, `${target.card.name} was defeated.`, 'combat');
+    }
+  } else if (card.effect === 'heal') {
+    const target = fighter.units[lane]!;
+    target.health = Math.min(target.card.health!, target.health + card.amount!);
+    log(battle, `${actor} restore${side === 'rival' ? 's' : ''} health to ${target.card.name}.`, side);
+  } else {
+    fighter.units[lane] = { card, health: card.health! };
+    log(battle, `${actor} summon${side === 'rival' ? 's' : ''} ${card.name} in ${LANES[lane].name}.`, side);
+  }
+  return true;
+}
+
+export function resolveLane(battle: Battle, side: Side, lane: number): void {
+  if (battle.winner || battle.turn !== side) return;
+  const attacker = battle[side].units[lane];
+  const enemy = battle[other(side)];
+  if (!attacker) return;
+  const defender = enemy.units[lane];
+  const damage = attackPower(attacker, lane);
+  if (!defender) {
+    enemy.health = Math.max(0, enemy.health - damage);
+    log(battle, `${attacker.card.name} deals ${damage} direct damage.`, 'combat');
+    if (enemy.health === 0) battle.winner = side;
+    return;
+  }
+  defender.health -= damage;
+  log(battle, `${attacker.card.name} hits ${defender.card.name} for ${damage}.`, 'combat');
+  if (defender.health <= 0) {
+    enemy.units[lane] = null;
+    log(battle, `${defender.card.name} was defeated.`, 'combat');
+  }
+}
+
+export function nextTurn(battle: Battle): void {
+  if (battle.winner) return;
+  battle.turn = other(battle.turn);
+  if (battle.turn === 'player') battle.round++;
+  const active = battle[battle.turn];
+  active.energy = maxEnergy(battle.round);
+  if (active.deck.length === 0) {
+    active.health = Math.max(0, active.health - ++active.fatigue);
+    log(battle, `${battle.turn === 'player' ? 'You take' : 'Rival takes'} ${active.fatigue} fatigue damage.`, 'combat');
+    if (active.health === 0) battle.winner = other(battle.turn);
+  } else if (active.hand.length < MAX_HAND) {
+    active.hand.push(active.deck.pop()!);
+  }
+  log(battle, battle.turn === 'player' ? `Round ${battle.round} — your turn.` : 'The rival is planning their move.', 'system');
+}
+
+export function chooseAiMove(battle: Battle): { handIndex: number; lane: number } | null {
+  let best: { handIndex: number; lane: number; score: number } | null = null;
+  for (let handIndex = 0; handIndex < battle.rival.hand.length; handIndex++) {
+    const card = battle.rival.hand[handIndex];
+    for (let lane = 0; lane < LANES.length; lane++) {
+      if (!canPlay(battle, 'rival', handIndex, lane)) continue;
+      const enemy = battle.player.units[lane];
+      const ally = battle.rival.units[lane];
+      let score: number;
+      if (card.effect === 'damage') {
+        score = 2 + Math.min(card.amount!, enemy!.health) + (enemy!.health <= card.amount! ? 5 : 0);
+      } else if (card.effect === 'heal') {
+        score = Math.min(card.amount!, ally!.card.health! - ally!.health) + (ally!.health <= 2 ? 2 : 0);
+      } else {
+        const power = attackPower({ card, health: card.health! }, lane);
+        score = power * 1.6 + card.health! * 0.65 + (enemy ? (attackPower(enemy, lane) * 0.8 + (power >= enemy.health ? 4 : 0)) : 2);
+        if (!enemy && power >= battle.player.health) score += 100;
+      }
+      score -= card.cost * 0.4;
+      if (!best || score > best.score) best = { handIndex, lane, score };
+    }
+  }
+  return best;
+}

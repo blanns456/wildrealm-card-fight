@@ -1,0 +1,142 @@
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">✧</div>
+    <div><h1>WILDREALM</h1><span class="brand-subtitle">The four lands</span></div>
+  </div>
+  <div class="top-round"><span class="live-dot"></span> Solo duel <span class="top-divider"></span> ROUND {{ battle().round }}</div>
+  <div class="top-actions">
+    <button class="outline-button audio-button" aria-label="Audio settings" title="Audio settings" aria-haspopup="dialog" [attr.aria-expanded]="audioOpen()" (click)="audioOpen.set(true)"><span class="button-symbol">{{ audio.settings().muted ? '×' : '♫' }}</span> <span class="audio-button-label">Audio</span></button>
+    <button class="outline-button" (click)="rulesOpen.set(true)"><span class="button-symbol">?</span> How to play</button>
+    <button class="outline-button" (click)="startNewMatch()"><span class="button-symbol">↻</span> New match</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="arena" aria-label="Battle arena">
+    <div class="rival-bar fighter-bar">
+      <div class="fighter-identity">
+        <div class="portrait rival-portrait" style="background-image: url('assets/card-5.jpg')" aria-hidden="true"></div>
+        <div class="fighter-info"><div class="fighter-name">The Hollow King <span class="ai-badge">AI</span></div><div class="fighter-tag">Your opponent</div></div>
+      </div>
+      <div class="health-block"><div class="health-label"><span>HEALTH</span><strong>{{ battle().rival.health }}<small> / {{ maxHealth }}</small></strong></div><div class="health-track"><div class="health-fill rival-health" [style.width.%]="battle().rival.health / maxHealth * 100"></div></div></div>
+      <div class="rival-hand" [attr.aria-label]="battle().rival.hand.length + ' enemy cards'">
+        @for (card of battle().rival.hand; track $index) { <div class="card-back">✧</div> }
+        <span class="rival-hand-count">{{ battle().rival.hand.length }} cards</span>
+      </div>
+      <div class="deck-count" title="Opponent's remaining deck"><span class="deck-icon">▤</span><div><strong>{{ battle().rival.deck.length }}</strong><small>Deck</small></div></div>
+    </div>
+
+    <div class="field-label"><span>BATTLEFIELD @if (rendererUnavailable()) { <span class="render-note"> · 3D unavailable</span> }</span><div class="field-actions"><span class="lane-count">4 TERRAIN LANES</span><div class="view-switch" aria-label="Battlefield view"><button [class.active]="!view3d()" [attr.aria-pressed]="!view3d()" (click)="switchView(false)">2D</button><button [class.active]="view3d()" [attr.aria-pressed]="view3d()" (click)="switchView(true)">3D</button></div></div></div>
+    @if (view3d()) {
+      <app-battlefield-3d [battle]="battle()" [targets]="validTargets()" [strike]="striking()" [cue]="combatCue()" (targetClick)="selectLane($event.side, $event.lane)" (unavailable)="fallbackTo2d()" />
+    } @else {
+    <div class="battlefield">
+      @for (lane of lanes; track lane.realm; let i = $index) {
+        <div class="lane" [attr.data-realm]="lane.realm">
+          <button class="slot rival-slot" [class.occupied]="battle().rival.units[i]" [class.valid]="validTarget('rival', i)" [class.strike]="striking()?.side === 'rival' && striking()?.lane === i" [attr.aria-label]="slotLabel('rival', i, battle().rival.units[i])" (click)="selectLane('rival', i)">
+            @if (battle().rival.units[i]; as unit) {
+              <div class="unit-card" [attr.data-realm]="unit.card.realm">
+                <div class="unit-art" [style.background-image]="artImage(unit.card)"></div>
+                <div class="unit-details"><span>{{ unit.card.name }}</span><div class="unit-stats"><b class="attack-stat" title="Attack">⚔ {{ power(unit, i) }}</b><b class="health-stat" title="Health">♥ {{ unit.health }}</b></div></div>
+              </div>
+            } @else { <span class="empty-rune">{{ lane.icon }}</span><span class="empty-slot-text">Empty</span> }
+          </button>
+          <div class="terrain"><span class="terrain-icon">{{ lane.icon }}</span><div><strong>{{ lane.name }}</strong><small>{{ lane.subtitle }} · +1 ATK</small></div></div>
+          <button class="slot player-slot" [class.occupied]="battle().player.units[i]" [class.valid]="validTarget('player', i)" [class.strike]="striking()?.side === 'player' && striking()?.lane === i" [attr.aria-label]="slotLabel('player', i, battle().player.units[i])" (click)="selectLane('player', i)">
+            @if (battle().player.units[i]; as unit) {
+              <div class="unit-card" [attr.data-realm]="unit.card.realm">
+                <div class="unit-art" [style.background-image]="artImage(unit.card)"></div>
+                <div class="unit-details"><span>{{ unit.card.name }}</span><div class="unit-stats"><b class="attack-stat" title="Attack">⚔ {{ power(unit, i) }}</b><b class="health-stat" title="Health">♥ {{ unit.health }}</b></div></div>
+              </div>
+            } @else { <span class="empty-rune">{{ lane.icon }}</span><span class="empty-slot-text">{{ validTarget('player', i) ? 'Place card here' : 'Summon slot' }}</span> }
+          </button>
+        </div>
+      }
+    </div>
+    }
+
+    <div class="player-bar fighter-bar">
+      <div class="fighter-identity">
+        <div class="portrait player-portrait" style="background-image: url('assets/card-0.jpg')" aria-hidden="true"></div>
+        <div class="fighter-info"><div class="fighter-name">You</div><div class="fighter-tag">Realm guardian</div></div>
+      </div>
+      <div class="health-block"><div class="health-label"><span>HEALTH</span><strong>{{ battle().player.health }}<small> / {{ maxHealth }}</small></strong></div><div class="health-track"><div class="health-fill" [style.width.%]="battle().player.health / maxHealth * 100"></div></div></div>
+      <div class="energy-block"><div class="energy-label"><span>ENERGY</span><strong>{{ battle().player.energy }} / {{ energyLimit() }}</strong></div><div class="energy-pips">@for (pip of energyPips; track pip) { <span [class.filled]="pip <= battle().player.energy" [class.locked]="pip > energyLimit()">◆</span> }</div></div>
+      <div class="deck-count" title="Your remaining deck"><span class="deck-icon">▤</span><div><strong>{{ battle().player.deck.length }}</strong><small>Deck</small></div></div>
+    </div>
+
+    <section class="hand-section" aria-label="Your hand">
+      <div class="hand-header"><div><h2>Your hand <span>{{ battle().player.hand.length }} / {{ maxHand }}</span></h2><p>{{ handHint() }}</p></div>@if (selectedCard()) { <button class="text-button" (click)="selected.set(null)">Deselect ×</button> }</div>
+      <div class="hand">
+        @for (card of battle().player.hand; track $index; let index = $index) {
+          <button class="hand-card" [attr.data-realm]="card.realm" [class.selected]="selected() === index" [class.unaffordable]="card.cost > battle().player.energy" [attr.aria-pressed]="selected() === index" [disabled]="busy() || !!battle().winner" (click)="selectCard(index)">
+            <div class="card-art" [style.background-image]="artImage(card)"><span class="card-cost" title="Energy cost">{{ card.cost }}</span><span class="card-realm">{{ card.realm }}</span></div>
+            <div class="card-body"><strong class="card-name">{{ card.name }}</strong><span class="card-kind">{{ card.effect ? 'Spell' : 'Creature' }}</span><p>{{ card.description }}</p>
+              @if (!card.effect) { <div class="hand-stats"><span class="attack-stat" title="Attack">⚔ {{ card.attack }}</span><span class="health-stat" title="Health">♥ {{ card.health }}</span></div> } @else { <div class="spell-stat">✦ {{ card.effect === 'heal' ? 'Heal' : 'Damage' }} {{ card.amount }}</div> }
+            </div>
+          </button>
+        } @empty { <div class="empty-hand">Your hand is empty. End your turn to draw a card.</div> }
+      </div>
+    </section>
+  </section>
+
+  <aside class="sidebar">
+    <section class="turn-panel">
+      <div class="turn-kicker"><span class="live-dot" [class.enemy-dot]="battle().turn === 'rival'"></span> ROUND {{ battle().round }}</div>
+      <h2>{{ battle().winner ? (battle().winner === 'player' ? 'Victory!' : 'Defeat') : (busy() ? (battle().turn === 'player' ? 'Your attack' : 'Rival’s turn') : 'Your turn') }}</h2>
+      <p>{{ battle().winner ? 'The duel has ended.' : (busy() ? 'Combat is resolving across the four lands.' : 'Summon creatures or cast spells, then end your turn to attack.') }}</p>
+      <button class="end-turn" [disabled]="busy() || !!battle().winner" (click)="endTurn()">{{ busy() ? 'Resolving…' : 'End turn' }} <span>→</span></button>
+      <div class="turn-energy"><span>Energy remaining</span><strong>{{ battle().player.energy }} / {{ energyLimit() }}</strong></div>
+    </section>
+    <section class="log-panel">
+      <div class="panel-heading"><h2>Battle log</h2><span class="log-indicator">● LIVE</span></div>
+      <div class="log-list" role="log" aria-live="polite" aria-relevant="additions">
+        @for (event of events(); track event) { <div class="log-event" [attr.data-type]="event.type"><span class="event-dot"></span><p>{{ event.message }}</p></div> }
+      </div>
+    </section>
+    <section class="tip-panel"><span class="tip-icon">✦</span><div><h3>Terrain advantage</h3><p>Match a creature to its realm for +1 attack. The Wilds empower every creature.</p></div></section>
+  </aside>
+</main>
+
+@if (rulesOpen()) {
+  <div class="modal-backdrop" (click)="rulesOpen.set(false)">
+    <section class="modal" role="dialog" aria-modal="true" aria-label="How to play" (click)="$event.stopPropagation()">
+      <button class="modal-close" aria-label="Close rules" (click)="rulesOpen.set(false)">×</button>
+      <span class="modal-emblem">✧</span><h2>How to play</h2><p>Reduce the Hollow King's health from 30 to zero to claim the four lands.</p>
+      <ol class="rules-list"><li><strong>Summon a creature.</strong> Select a card, then choose one of your empty lanes. The number in the corner is its energy cost.</li><li><strong>Harness your terrain.</strong> Creatures gain +1 attack on matching terrain or in the Wilds.</li><li><strong>Cast spells.</strong> Stormstrike damages an enemy creature. Sun Elixir restores an injured allied creature's health.</li><li><strong>End your turn.</strong> Each of your creatures attacks the opposing creature, or the rival directly if the lane is empty. Creatures with zero health are defeated.</li><li><strong>Prepare for the rival.</strong> The AI takes its turn under the same rules. You draw a card and refill energy at the start of each round. Energy grows from 3 to 6. An empty deck causes increasing fatigue damage.</li></ol>
+      <button class="end-turn" (click)="rulesOpen.set(false)">Back to battle <span>→</span></button>
+    </section>
+  </div>
+}
+@if (battle().winner && !busy()) {
+  <div class="modal-backdrop"><section class="modal result-modal" role="dialog" aria-modal="true" aria-label="Match result"><span class="modal-emblem">{{ battle().winner === 'player' ? '♛' : '☾' }}</span><h2>{{ battle().winner === 'player' ? 'The lands are yours!' : 'The realm has fallen' }}</h2><p>{{ battle().winner === 'player' ? 'You defeated the Hollow King.' : 'The Hollow King won this duel.' }} The battle lasted {{ battle().round }} rounds.</p><div class="result-score"><div><small>YOU</small><strong>{{ battle().player.health }}</strong></div><span>✦</span><div><small>RIVAL</small><strong>{{ battle().rival.health }}</strong></div></div><button class="end-turn" (click)="startNewMatch()">Play again <span>→</span></button></section></div>
+}
+
+@if (audioOpen()) {
+  <div class="modal-backdrop" (click)="audioOpen.set(false)">
+    <section class="modal audio-modal" role="dialog" aria-modal="true" aria-labelledby="audio-title" (click)="$event.stopPropagation()">
+      <button class="modal-close" aria-label="Close audio settings" (click)="audioOpen.set(false)">×</button>
+      <span class="modal-emblem" aria-hidden="true">♫</span><h2 id="audio-title">Audio settings</h2>
+      <div class="audio-controls">
+        <div class="volume-control">
+          <label for="master-volume">Master volume</label><output for="master-volume">{{ audio.settings().master }}%</output>
+          <input id="master-volume" #masterVolume type="range" min="0" max="100" step="1" [value]="audio.settings().master" (input)="audio.setVolume('master', masterVolume.valueAsNumber)" />
+          <small>Overall game volume</small>
+        </div>
+        <div class="volume-control">
+          <label for="music-volume">Background music</label><output for="music-volume">{{ audio.settings().music }}%</output>
+          <input id="music-volume" #musicVolume type="range" min="0" max="100" step="1" [value]="audio.settings().music" (input)="audio.setVolume('music', musicVolume.valueAsNumber)" />
+          <small>Wildrealm's original fantasy soundtrack</small>
+        </div>
+        <div class="volume-control">
+          <label for="effects-volume">Sound effects</label><output for="effects-volume">{{ audio.settings().effects }}%</output>
+          <input id="effects-volume" #effectsVolume type="range" min="0" max="100" step="1" [value]="audio.settings().effects" (input)="audio.setVolume('effects', effectsVolume.valueAsNumber)" />
+          <small>Cards, spells, attacks and turn sounds</small>
+        </div>
+        <label class="mute-control"><span>Mute all audio</span><input type="checkbox" [checked]="audio.settings().muted" (change)="audio.toggleMute()" /><span class="mute-switch" aria-hidden="true"></span></label>
+      </div>
+      <div class="audio-actions"><button class="outline-button" (click)="audio.resetSettings()">Restore defaults</button><button class="outline-button" [disabled]="audio.settings().muted || audio.settings().master === 0 || audio.settings().effects === 0" (click)="audio.play('summon')">♫ Test sound</button></div>
+      <button class="end-turn" (click)="audioOpen.set(false)">Done <span>→</span></button>
+    </section>
+  </div>
+}

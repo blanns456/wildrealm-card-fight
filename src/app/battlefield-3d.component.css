@@ -1,0 +1,29 @@
+:host { display: block; }
+.viewport { position: relative; height: clamp(340px, 32vw, 442px); overflow: hidden; border: 1px solid #43584f; border-radius: 10px; isolation: isolate; background: radial-gradient(ellipse at 50% 46%, #334b42 0%, #1b302d 42%, #101b1e 85%); box-shadow: inset 0 0 32px #0005, 0 4px 16px #0002; }
+.scene-glow { position: absolute; z-index: -1; inset: 13% 6%; background: radial-gradient(ellipse, #ddba6b0e, transparent 63%); pointer-events: none; }
+:host ::ng-deep .battle-canvas { position: absolute; width: 100%; height: 100%; inset: 0; display: block; }
+.realm-plaque { position: absolute; z-index: 2; display: flex; align-items: center; gap: 5px; transform: translate(-50%, -50%); color: #faf0d7; padding: 4px 8px; border: 1px solid var(--realm-accent); border-radius: 5px; background: var(--realm-bg); box-shadow: 0 2px 9px #0007; pointer-events: none; white-space: nowrap; }
+[data-realm='grove'] { --realm-accent: #abc184; --realm-bg: #31482eea; }
+[data-realm='ember'] { --realm-accent: #e6ae7c; --realm-bg: #56332bea; }
+[data-realm='tide'] { --realm-accent: #9ad4e0; --realm-bg: #2a465bea; }
+[data-realm='wild'] { --realm-accent: #d9c28d; --realm-bg: #50462fea; }
+.realm-icon { font-size: 17px; color: var(--realm-accent); }
+.realm-plaque strong { display: block; font: bold 12px Georgia,serif; }
+.realm-plaque small { display: block; font-size: 9px; color: var(--realm-accent); }
+.target { position: absolute; z-index: 3; padding: 0; transform: translateX(-50%); background: transparent; border: none; border-radius: 8px; text-align: center; cursor: default; }
+.target.is-valid { cursor: pointer; z-index: 4; }
+.target:focus-visible { outline: 2px solid #f0d391; outline-offset: 0; }
+.unit-label,.empty-label,.target-action { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.unit-label { display: flex; flex-direction: column; gap: 2px; min-width: 84px; padding: 3px 9px 4px; color: #f8edd7; background: linear-gradient(#24342ff2,#162420f2); border: 1px solid var(--realm-accent); border-radius: 5px; box-shadow: 0 2px 7px #0007; line-height: 1.2; pointer-events: none; }
+.unit-label strong { font: bold 12px Georgia,serif; }
+.stat-line { display: flex; justify-content: center; gap: 12px; font-size: 12px; font-weight: 700; }
+.attack-stat { color: #f6ce78; }
+.health-stat { color: #f1a79a; }
+.empty-label { color: #e1ead1c9; background: #1c332c9e; border: 1px solid #a9c48c62; border-radius: 5px; padding: 3px 9px; font-size: 10px; line-height: 1.2; pointer-events: none; }
+.is-rival .empty-label { background: #392b2bba; border-color: #d79e8960; color: #e0c3b5; }
+.is-valid .empty-label,.target-action { color: #2e2b1c; background: #f3d58c; border: 1px solid #fff1b9; font-weight: 700; box-shadow: 0 0 10px #f0d1748c; }
+.is-valid .unit-label { border: 2px solid #ffe69e; }
+.target-action { bottom: 39px; padding: 3px 8px; border-radius: 5px; font-size: 10px; pointer-events: none; }
+.target.is-valid:hover .empty-label,.target.is-valid:hover .target-action { background: #ffedab; }
+@media (max-width: 850px) { .viewport { height: 340px; } }
+@media (max-width: 540px) { .viewport { height: 252px; } .realm-plaque { padding: 3px 4px; gap: 2px; } .realm-icon { display: none; } .realm-plaque strong { font-size: 9px; } .realm-plaque small { font-size: 7px; } .unit-label { padding: 2px 4px; min-width: 54px; } .unit-label strong { font-size: 9px; } .stat-line { gap: 5px; font-size: 10px; } .empty-label,.target-action { padding: 3px 4px; font-size: 8px; } .target-action { bottom: 28px; } }

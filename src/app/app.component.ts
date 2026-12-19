@@ -3,17 +3,29 @@ import { Battle, Card, Side, Unit, LANES, MAX_HEALTH, MAX_HAND, attackPower, can
 import { Battlefield3DComponent } from './battlefield-3d.component';
 import { LaneTarget } from './battle-scene';
 import { GameAudioService } from './game-audio.service';
-import { attackStyle, CombatCue } from './battle-effects';
+import { attackStyle, CombatCue, ELEMENTAL_EFFECTS } from './battle-effects';
+import { TutorialComponent } from './tutorial.component';
+
+const TUTORIAL_SEEN_KEY = 'wildrealm-tutorial-seen';
+
+function hasSeenTutorial(): boolean {
+  try {
+    return localStorage.getItem(TUTORIAL_SEEN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [Battlefield3DComponent],
+  imports: [Battlefield3DComponent, TutorialComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
 export class AppComponent {
   readonly lanes = LANES;
+  readonly elements = ELEMENTAL_EFFECTS;
   readonly maxHealth = MAX_HEALTH;
   readonly maxHand = MAX_HAND;
   readonly battle = signal<Battle>(newBattle());
@@ -21,7 +33,8 @@ export class AppComponent {
   readonly busy = signal(false);
   readonly striking = signal<{ side: Side; lane: number } | null>(null);
   readonly combatCue = signal<CombatCue | null>(null);
-  readonly rulesOpen = signal(false);
+  firstTutorial = !hasSeenTutorial();
+  readonly rulesOpen = signal(this.firstTutorial);
   readonly audioOpen = signal(false);
   readonly view3d = signal(true);
   readonly rendererUnavailable = signal(false);
@@ -84,6 +97,16 @@ export class AppComponent {
 
   slotLabel(side: Side, lane: number, unit: Unit | null): string {
     return `${side === 'player' ? 'Your' : 'Rival'} ${this.lanes[lane].name} ${unit ? `${unit.card.name}, ${this.power(unit, lane)} attack, ${unit.health} health` : 'empty creature slot'}`;
+  }
+
+  closeTutorial(): void {
+    this.rulesOpen.set(false);
+    this.firstTutorial = false;
+    try {
+      localStorage.setItem(TUTORIAL_SEEN_KEY, 'true');
+    } catch {
+      // The tutorial can still be dismissed when browser storage is unavailable.
+    }
   }
 
   startNewMatch(): void {
@@ -201,8 +224,8 @@ export class AppComponent {
 
   @HostListener('document:keydown.escape')
   escape(): void {
+    if (this.rulesOpen()) return; // The tutorial dialog handles Escape.
     if (this.audioOpen()) this.audioOpen.set(false);
-    else if (this.rulesOpen()) this.rulesOpen.set(false);
     else this.selected.set(null);
   }
 

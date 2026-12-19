@@ -1,0 +1,106 @@
+<dialog #dialog class="tutorial" aria-labelledby="tutorial-title" (cancel)="dismiss($event)">
+  <div class="tutorial-top">
+    <span class="tutorial-kicker">How to play · {{ step() + 1 }} / {{ lessons.length }}</span>
+    <button class="quiet-button" (click)="dismiss()">{{ firstVisit ? 'Skip tutorial' : 'Close tutorial' }}</button>
+  </div>
+  <div class="lesson-progress" aria-hidden="true">
+    @for (item of lessons; track $index) {
+      <span [class.filled]="$index <= step()"></span>
+    }
+  </div>
+  <div class="lesson-heading" aria-live="polite">
+    <h2 id="tutorial-title" #heading tabindex="-1" autofocus>{{ lesson().title }}</h2>
+    <p>{{ lesson().description }}</p>
+  </div>
+
+  @if (step() === 0) {
+    <div class="guardian-demo">
+      <div class="guardian player-guardian">
+        <img src="assets/card-0.jpg" alt="" />
+        <div><strong>You</strong><span>30 / 30 health</span><div class="demo-health"></div></div>
+      </div>
+      <span class="versus">VS</span>
+      <div class="guardian rival-guardian">
+        <img src="assets/card-5.jpg" alt="" />
+        <div><strong>Hollow King</strong><span>30 / 30 health</span><div class="demo-health"></div></div>
+      </div>
+    </div>
+    <div class="lesson-note">Practice with a few cards before your first duel. You can select cards and click or tap highlighted lanes in both the 2D and 3D battlefields.</div>
+  } @else if (step() < 4) {
+    @if (step() !== 3) {
+      <div class="practice-hand" aria-label="Practice cards">
+        @for (card of practice().player.hand; track card.id; let index = $index) {
+          <button class="practice-card" [attr.data-realm]="card.realm" [class.selected]="selected() === index" [attr.aria-pressed]="selected() === index" (click)="select(index)">
+            <div class="practice-art" [style.background-image]="'url(assets/card-' + card.art + '.jpg)'"><span class="card-cost" title="Energy cost">{{ card.cost }}</span></div>
+            <div class="practice-card-info">
+              <strong>{{ card.name }}</strong>
+              <small>{{ card.cost }} energy · {{ card.effect ? 'Spell' : card.realm + ' creature' }}</small>
+              @if (card.effect) {
+                <span>{{ card.effect === 'heal' ? 'Heal' : 'Damage' }} {{ card.amount }}</span>
+              } @else {
+                <span><b class="attack">⚔ {{ card.attack }}</b> Attack <b class="health">♥ {{ card.health }}</b> Health</span>
+              }
+            </div>
+          </button>
+        } @empty {
+          <span class="practice-done">✓ {{ step() === 1 ? 'Creature summoned' : 'Both spells cast' }}</span>
+        }
+      </div>
+    }
+    <div class="practice-field">
+      <div class="practice-field-header"><strong>Practice field</strong><span>{{ step() === 3 ? 'Rival health ' + practice().rival.health + ' / 30' : 'Energy ' + practice().player.energy + ' / 3' }}</span></div>
+      <div class="row-label">Rival's side</div>
+      <div class="practice-lanes">
+        @for (lane of lanes; track lane.realm; let i = $index) {
+          <div class="practice-lane" [attr.data-realm]="lane.realm">
+            <button class="practice-slot rival-slot" [class.highlighted]="validTarget('rival', i)" [disabled]="!validTarget('rival', i)" [attr.aria-label]="label('rival', i)" (click)="target('rival', i)">
+              @if (practice().rival.units[i]; as creature) {
+                <img [src]="'assets/card-' + creature.card.art + '.jpg'" alt="" />
+                <strong>{{ creature.card.name }}</strong><span class="unit-stats"><b class="attack">⚔ {{ power(creature, i) }}</b><b class="health">♥ {{ creature.health }}</b></span>
+              } @else { <span>Empty</span> }
+            </button>
+            <div class="practice-terrain"><strong>{{ lane.name }}</strong><small>{{ lane.subtitle }}</small></div>
+            <div class="practice-element" [style.--element-color]="elements[lane.realm].color" [class.active]="step() === 3 && attacked() && !!practice().player.units[i]">
+              <span aria-hidden="true">{{ elements[lane.realm].icon }}</span> {{ elements[lane.realm].name }}
+            </div>
+            <button class="practice-slot player-slot" [class.highlighted]="validTarget('player', i)" [disabled]="!validTarget('player', i)" [attr.aria-label]="label('player', i)" (click)="target('player', i)">
+              @if (practice().player.units[i]; as creature) {
+                <img [src]="'assets/card-' + creature.card.art + '.jpg'" alt="" />
+                <strong>{{ creature.card.name }}</strong><span class="unit-stats"><b class="attack">⚔ {{ power(creature, i) }}</b><b class="health">♥ {{ creature.health }}</b></span>
+              } @else { <span>{{ validTarget('player', i) ? 'Summon here' : 'Empty' }}</span> }
+            </button>
+          </div>
+        }
+      </div>
+      <div class="row-label">Your side</div>
+    </div>
+    @if (step() === 3 && !attacked()) {
+      <button class="primary-button attack-button" (click)="attack()">End turn <span aria-hidden="true">→</span></button>
+    }
+    <p class="lesson-note" role="status">
+      @if (feedback()) { {{ feedback() }} }
+      @else if (step() === 3) { Watch the rival’s health and the creatures in Moonwater when you end your turn. }
+      @else if (selected() !== null) { Choose a glowing slot. }
+      @else { Select a practice card to reveal its valid targets. }
+    </p>
+  } @else {
+    <ol class="turn-summary">
+      <li><strong>Play cards.</strong> The number on a card is its energy cost. Only one creature can occupy each of your four lanes.</li>
+      <li><strong>End turn.</strong> Your creatures attack, then the AI plays cards and attacks. Creatures are defeated when their health reaches zero.</li>
+      <li><strong>Start the next round.</strong> Draw a card if you have fewer than seven and refill energy. Maximum energy grows from 3 to 6.</li>
+      <li><strong>Win the duel.</strong> Bring the rival’s health to zero. An empty deck causes increasing fatigue damage.</li>
+    </ol>
+    <div class="lesson-note">You can return to this tutorial at any time using How to play.</div>
+  }
+
+  <footer class="tutorial-actions">
+    @if (step() > 0) {
+      <button class="secondary-button" (click)="move(step() - 1)">← Back</button>
+    }
+    @if (step() < lessons.length - 1) {
+      <button class="primary-button" [disabled]="!complete()" (click)="move(step() + 1)">{{ step() === 0 ? 'Begin tutorial' : 'Next lesson' }} <span aria-hidden="true">→</span></button>
+    } @else {
+      <button class="primary-button" (click)="dismiss()">{{ firstVisit ? 'Start battle' : 'Back to battle' }} <span aria-hidden="true">→</span></button>
+    }
+  </footer>
+</dialog>

@@ -1,5 +1,5 @@
 :host { display: block; }
-.viewport { position: relative; height: clamp(340px, 32vw, 442px); overflow: hidden; border: 1px solid #43584f; border-radius: 10px; isolation: isolate; background: radial-gradient(ellipse at 50% 46%, #334b42 0%, #1b302d 42%, #101b1e 85%); box-shadow: inset 0 0 32px #0005, 0 4px 16px #0002; }
+.viewport { position: relative; height: clamp(365px, 34vw, 475px); overflow: hidden; border: 1px solid #43584f; border-radius: 10px; isolation: isolate; background: radial-gradient(ellipse at 50% 46%, #334b42 0%, #1b302d 42%, #101b1e 85%); box-shadow: inset 0 0 32px #0005, 0 4px 16px #0002; }
 .scene-glow { position: absolute; z-index: -1; inset: 13% 6%; background: radial-gradient(ellipse, #ddba6b0e, transparent 63%); pointer-events: none; }
 :host ::ng-deep .battle-canvas { position: absolute; width: 100%; height: 100%; inset: 0; display: block; }
 .realm-plaque { position: absolute; z-index: 2; display: flex; align-items: center; gap: 5px; transform: translate(-50%, -50%); color: #faf0d7; padding: 4px 8px; border: 1px solid var(--realm-accent); border-radius: 5px; background: var(--realm-bg); box-shadow: 0 2px 9px #0007; pointer-events: none; white-space: nowrap; }
@@ -10,6 +10,9 @@
 .realm-icon { font-size: 17px; color: var(--realm-accent); }
 .realm-plaque strong { display: block; font: bold 12px Georgia,serif; }
 .realm-plaque small { display: block; font-size: 9px; color: var(--realm-accent); }
+.element-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 3px; padding: 2px 7px; border: 1px solid color-mix(in srgb,var(--element-color),#30433a 50%); border-radius: 10px; color: var(--element-color); background: #152620e8; font-size: 10px; font-weight: 700; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 6px #0005; }
+.element-label span { font-size: 14px; line-height: 1; }
+.element-label.active { color: #fff9df; border-color: var(--element-color); box-shadow: 0 0 16px var(--element-color); background: color-mix(in srgb,var(--element-color),#152620 76%); }
 .target { position: absolute; z-index: 3; padding: 0; transform: translateX(-50%); background: transparent; border: none; border-radius: 8px; text-align: center; cursor: default; }
 .target.is-valid { cursor: pointer; z-index: 4; }
 .target:focus-visible { outline: 2px solid #f0d391; outline-offset: 0; }
@@ -25,5 +28,5 @@
 .is-valid .unit-label { border: 2px solid #ffe69e; }
 .target-action { bottom: 39px; padding: 3px 8px; border-radius: 5px; font-size: 10px; pointer-events: none; }
 .target.is-valid:hover .empty-label,.target.is-valid:hover .target-action { background: #ffedab; }
-@media (max-width: 850px) { .viewport { height: 340px; } }
-@media (max-width: 540px) { .viewport { height: 252px; } .realm-plaque { padding: 3px 4px; gap: 2px; } .realm-icon { display: none; } .realm-plaque strong { font-size: 9px; } .realm-plaque small { font-size: 7px; } .unit-label { padding: 2px 4px; min-width: 54px; } .unit-label strong { font-size: 9px; } .stat-line { gap: 5px; font-size: 10px; } .empty-label,.target-action { padding: 3px 4px; font-size: 8px; } .target-action { bottom: 28px; } }
+@media (max-width: 850px) { .viewport { height: 365px; } }
+@media (max-width: 540px) { .viewport { height: 280px; } .realm-plaque { padding: 3px 4px; gap: 2px; } .realm-icon { display: none; } .realm-plaque strong { font-size: 9px; } .realm-plaque small { font-size: 7px; } .unit-label { padding: 2px 4px; min-width: 54px; } .unit-label strong { font-size: 9px; } .stat-line { gap: 5px; font-size: 10px; } .empty-label,.target-action { padding: 3px 4px; font-size: 8px; } .target-action { bottom: 28px; } .element-label { font-size: 8px; padding: 2px 4px; } .element-label span { font-size: 10px; } }

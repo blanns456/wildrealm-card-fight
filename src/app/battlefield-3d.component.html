@@ -5,6 +5,11 @@
       <span class="realm-icon">{{ lanes[i].icon }}</span><span><strong>{{ lanes[i].name }}</strong><small>+1 ATK · {{ lanes[i].subtitle }}</small></span>
     </div>
   }
+  @for (position of projection().elements; track $index; let i = $index) {
+    <div class="element-label" [class.active]="strike?.lane === i" [style.--element-color]="elements[lanes[i].realm].color" [style.left.%]="position.x" [style.top.%]="position.y" [attr.aria-label]="elements[lanes[i].realm].name + ' attack effect'">
+      <span aria-hidden="true">{{ elements[lanes[i].realm].icon }}</span> {{ elements[lanes[i].realm].name }}
+    </div>
+  }
   @for (target of projection().targets; track target.side + target.lane) {
     <button class="target" [class.is-valid]="isValid(target.side, target.lane)" [class.is-rival]="target.side === 'rival'" [style.left.%]="target.x" [style.top.%]="target.top" [style.width.%]="target.width" [style.height.%]="target.height" [attr.aria-label]="label(target.side, target.lane)" (click)="targetClick.emit(target)" (pointerenter)="hover(target)" (pointerleave)="hover(null)" (focus)="hover(target)" (blur)="hover(null)">
       @if (battle[target.side].units[target.lane]; as unit) {

@@ -1,7 +1,7 @@
 import { AfterViewInit, Component, ElementRef, EventEmitter, Input, NgZone, OnChanges, OnDestroy, Output, ViewChild, signal } from '@angular/core';
 import { Battle, LANES, Side, attackPower } from './game';
 import { BattleScene, BoardProjection, LaneTarget } from './battle-scene';
-import { CombatCue } from './battle-effects';
+import { CombatCue, ELEMENTAL_EFFECTS } from './battle-effects';
 
 @Component({
   selector: 'app-battlefield-3d',
@@ -19,7 +19,8 @@ export class Battlefield3DComponent implements AfterViewInit, OnChanges, OnDestr
   @ViewChild('viewport', { static: true }) viewport!: ElementRef<HTMLElement>;
 
   readonly lanes = LANES;
-  readonly projection = signal<BoardProjection>({ targets: [], terrains: [] });
+  readonly elements = ELEMENTAL_EFFECTS;
+  readonly projection = signal<BoardProjection>({ targets: [], terrains: [], elements: [] });
   readonly power = attackPower;
   private scene: BattleScene | null = null;
   private destroyed = false;

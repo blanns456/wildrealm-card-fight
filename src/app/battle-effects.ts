@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Side } from './game';
+import type { Realm, Side } from './game';
 
 export interface CombatCue {
   action: 'attack' | 'spell';
@@ -26,6 +26,13 @@ const ATTACKS: Record<string, AttackStyle> = {
 };
 
 export function attackStyle(cardId: string): AttackStyle { return ATTACKS[cardId] ?? ATTACKS.beetle; }
+
+export const ELEMENTAL_EFFECTS: Record<Realm, { name: string; icon: string; color: string; core: string }> = {
+  grove: { name: 'Bloom', icon: '❋', color: '#a6ea69', core: '#efffb7' },
+  ember: { name: 'Flare', icon: '✹', color: '#ff8b35', core: '#fff1b0' },
+  tide: { name: 'Surge', icon: '≈', color: '#50cbd7', core: '#d5fff0' },
+  wild: { name: 'Pulse', icon: '✧', color: '#c5a0ff', core: '#f3eaff' }
+};
 
 interface TimedEffect { group: THREE.Group; start: number; duration: number; animate: (progress: number, now: number) => void; cleanup?: () => void; }
 
@@ -124,6 +131,49 @@ export class BattleEffects {
         sprite.position.y += Math.cos(index * 3.7 + time / 67) * spread;
         sprite.scale.setScalar((0.74 - index * 0.047) * style.weight);
         sprite.material.opacity = (1 - index / trail.length) * 0.75;
+      });
+    });
+  }
+
+  elementalSurge(position: THREE.Vector3, realm: Realm, side: Side, now: number): void {
+    if (this.reducedMotion) return;
+    const { color, core } = ELEMENTAL_EFFECTS[realm];
+    const group = this.groupAt(position);
+    const outer = this.ring(group, color, 0.57, 0.66, 0.04);
+    const inner = this.ring(group, core, 0.4, 0.44, 0.07, realm === 'wild' ? Math.PI * 1.5 : Math.PI * 2);
+    const aura = this.glowSprite(group, color, 2.3, 0);
+    aura.position.y = 0.48;
+    const sparks = this.particles(group, core, 24, 5, 0.9, 1.4);
+    const material = new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const geometry = realm === 'ember' ? new THREE.ConeGeometry(0.105, 0.42, 6)
+      : realm === 'tide' ? new THREE.SphereGeometry(0.11, 10, 8)
+      : realm === 'grove' ? new THREE.SphereGeometry(0.14, 8, 5)
+      : new THREE.OctahedronGeometry(0.14);
+    const motes = Array.from({ length: 8 }, () => {
+      const mote = new THREE.Mesh(geometry, material);
+      group.add(mote);
+      return mote;
+    });
+    const direction = side === 'player' ? -1 : 1;
+    this.schedule(group, now, 730, p => {
+      const pulse = Math.sin(p * Math.PI);
+      outer.scale.setScalar(0.8 + p * 1.25);
+      outer.material.opacity = pulse * 0.9;
+      inner.scale.setScalar(0.8 + p * 0.85);
+      inner.rotation.z = p * Math.PI * direction;
+      inner.material.opacity = pulse;
+      aura.scale.setScalar(1.5 + pulse * 1.5);
+      aura.material.opacity = pulse * 0.74;
+      material.opacity = pulse;
+      sparks(p);
+      motes.forEach((mote, i) => {
+        const angle = i * Math.PI / 4 + p * direction * Math.PI;
+        const radius = 0.24 + p * (realm === 'tide' ? 1.05 : 0.55);
+        const rise = realm === 'ember' ? 1.7 : realm === 'tide' ? 0.65 : 1.1;
+        mote.position.set(Math.cos(angle) * radius, 0.12 + pulse * rise + (i % 3) * 0.07, Math.sin(angle) * radius + direction * p * 0.65);
+        mote.rotation.set(p * 3 + i, angle, p * 2);
+        const scale = 0.7 + pulse * 0.65;
+        mote.scale.set(scale, realm === 'grove' ? scale * 0.28 : scale, scale);
       });
     });
   }

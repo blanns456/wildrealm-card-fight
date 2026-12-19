@@ -2,18 +2,20 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createCreatureModel, CreatureModel, Sculptor } from './creature-models';
 import { Battle, Realm, Side, Unit, LANES } from './game';
-import { attackStyle, BattleEffects, CombatCue } from './battle-effects';
+import { attackStyle, BattleEffects, CombatCue, ELEMENTAL_EFFECTS } from './battle-effects';
 import { SurfaceLibrary } from './visual-materials';
 import { coloredStone, curvedTube, leaf } from './model-sculpting';
 
 export interface LaneTarget { side: Side; lane: number; }
 export interface TargetPosition extends LaneTarget { x: number; top: number; width: number; height: number; }
 export interface TerrainPosition { x: number; y: number; }
-export interface BoardProjection { targets: TargetPosition[]; terrains: TerrainPosition[]; }
+export interface BoardProjection { targets: TargetPosition[]; terrains: TerrainPosition[]; elements: TerrainPosition[]; }
 
 const LANE_SPACING = 3.08;
-const SLOT_DEPTH = 2.04;
+const SLOT_DEPTH = 2.55;
 const SURFACE = 0.2;
+const CAMERA_Y = 12.3;
+const CAMERA_Z = 14.8;
 const SIDES: Side[] = ['rival', 'player'];
 const COLORS: Record<Realm, { surface: string; edge: string; accent: string; stone: string }> = {
   grove: { surface: '#3c5735', edge: '#283a27', accent: '#a8bf72', stone: '#536b43' },
@@ -41,6 +43,10 @@ interface BoardSlot extends LaneTarget {
 }
 
 interface Departing { visual: CreatureVisual; born: number; }
+interface ElementTile {
+  ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  crystal: THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
+}
 
 function laneX(lane: number): number { return (lane - 1.5) * LANE_SPACING; }
 
@@ -63,6 +69,7 @@ export class BattleScene {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.OrthographicCamera(-7, 7, 4, -4, 0.1, 60);
   private readonly slots: BoardSlot[] = [];
+  private readonly elementTiles: ElementTile[] = [];
   private readonly textures = new Map<number, THREE.Texture>();
   private readonly departing: Departing[] = [];
   private readonly surfaces = new SurfaceLibrary();
@@ -90,7 +97,7 @@ export class BattleScene {
     this.renderer.domElement.addEventListener('webglcontextlost', this.contextLost);
     this.viewport.prepend(this.renderer.domElement);
 
-    this.camera.position.set(0, 10.2, 14.8);
+    this.camera.position.set(0, CAMERA_Y, CAMERA_Z);
     this.camera.lookAt(0, 0.25, 0);
     this.scene.fog = new THREE.Fog('#101d21', 21, 45);
     const studio = new RoomEnvironment();
@@ -131,6 +138,7 @@ export class BattleScene {
       this.attack = { ...strike, started: now };
       const slot = this.slots.find(candidate => candidate.side === strike.side && candidate.lane === strike.lane);
       if (slot?.visual) {
+        this.effects.elementalSurge(new THREE.Vector3(slot.x, 0.27, 0), LANES[strike.lane].realm, strike.side, now);
         const id = slot.visual.unit.card.id;
         const direction = strike.side === 'player' ? -1 : 1;
         const heights: Record<string, number> = { salamander: 0.76, phoenix: 1.76, spore: 2.05, wolf: 1.53, witch: 1.36, elemental: 1.2 };
@@ -192,24 +200,24 @@ export class BattleScene {
 
   private addBattlefield(): void {
     const base = new Sculptor(this.surfaces);
-    base.box('#263b38', [0, -0.72, 0], [12.85, 0.3, 7.85]);
-    base.box('#43534a', [0, -0.52, 0], [12.7, 0.15, 7.68]);
-    base.box('#26312f', [0, -0.82, 0], [13.0, 0.13, 7.94]);
+    base.box('#263b38', [0, -0.72, 0], [12.85, 0.3, 8.85]);
+    base.box('#43534a', [0, -0.52, 0], [12.7, 0.15, 8.68]);
+    base.box('#26312f', [0, -0.82, 0], [13.0, 0.13, 8.94]);
     this.scene.add(base.group);
     for (const [lane, terrain] of LANES.entries()) {
       const palette = COLORS[terrain.realm];
       const x = laneX(lane);
       const island = new Sculptor(this.surfaces);
-      island.box(palette.edge, [0, -0.3, 0], [2.91, 0.54, 7.45]);
-      island.box(palette.surface, [0, 0.005, 0], [2.91, 0.14, 7.45]);
-      island.box(palette.accent, [0, 0.06, 0], [2.84, 0.04, 0.075]);
+      island.box(palette.edge, [0, -0.3, 0], [2.91, 0.54, 8.45]);
+      island.box(palette.surface, [0, 0.005, 0], [2.91, 0.14, 8.45]);
       for (const sign of [-1, 1]) {
-        island.box(palette.stone, [sign * 1.4, 0.05, 0], [0.08, 0.1, 7.36]);
-        island.box(palette.stone, [0, 0.06, sign * 3.65], [2.79, 0.1, 0.09]);
+        island.box(palette.stone, [sign * 1.4, 0.05, 0], [0.08, 0.1, 8.36]);
+        island.box(palette.stone, [0, 0.06, sign * 4.15], [2.79, 0.1, 0.09]);
       }
       this.decorate(island, terrain.realm);
       island.group.position.x = x;
       this.scene.add(island.group);
+      this.addElementTile(x, terrain.realm);
       for (const side of SIDES) {
         const z = side === 'player' ? SLOT_DEPTH : -SLOT_DEPTH;
         const pad = new Sculptor(this.surfaces);
@@ -224,12 +232,31 @@ export class BattleScene {
     }
   }
 
+  private addElementTile(x: number, realm: Realm): void {
+    const palette = COLORS[realm];
+    const { color, core } = ELEMENTAL_EFFECTS[realm];
+    const tile = new Sculptor(this.surfaces);
+    tile.box(palette.edge, [x, 0.12, 0], [2.55, 0.17, 1.43]);
+    tile.box(palette.stone, [x, 0.22, 0], [2.39, 0.045, 1.32]);
+    tile.box(color, [x, 0.25, -0.61], [2.15, 0.025, 0.035], 'crystal');
+    tile.box(color, [x, 0.25, 0.61], [2.15, 0.025, 0.035], 'crystal');
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.55, 12), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.27, 0);
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshStandardMaterial({ color: core, emissive: color, emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.2, flatShading: true }));
+    crystal.scale.set(0.2, 0.28, 0.2);
+    crystal.position.set(x, 0.51, 0);
+    crystal.rotation.y = Math.PI / 4;
+    this.scene.add(tile.group, ring, crystal);
+    this.elementTiles.push({ ring, crystal });
+  }
+
   private decorate(s: Sculptor, realm: Realm): void {
     const palette = COLORS[realm];
     for (const sign of [-1, 1]) {
       const x = sign * 1.03;
       const z = sign * 0.71;
-      for (const edgeZ of [-3.22, 3.18]) {
+      for (const edgeZ of [-3.72, 3.68]) {
         s.rock(palette.stone, [sign * 1.12, 0.17, edgeZ], [0.2, 0.17, 0.28]);
       }
       if (realm === 'grove') {
@@ -298,12 +325,12 @@ export class BattleScene {
     const { width, height } = this.viewport.getBoundingClientRect();
     if (width < 1 || height < 1) return;
     const aspect = width / height;
-    const viewHeight = Math.max(6.5, 13.5 / aspect);
+    const viewHeight = Math.max(7.5, 13.5 / aspect);
     this.camera.top = viewHeight / 2;
     this.camera.bottom = -viewHeight / 2;
     this.camera.left = -viewHeight * aspect / 2;
     this.camera.right = viewHeight * aspect / 2;
-    this.camera.position.set(0, 10.2, 14.8);
+    this.camera.position.set(0, CAMERA_Y, CAMERA_Z);
     this.camera.lookAt(0, 0.25, 0);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
@@ -317,7 +344,8 @@ export class BattleScene {
       return { side: slot.side, lane: slot.lane, x: center.x, top, width: right - left, height: bottom - top + 2.0 };
     });
     const terrains = LANES.map((_, i) => ({ x: this.project(laneX(i), 0.25, 0).x, y: 93 }));
-    this.onProjection({ targets, terrains });
+    const elements = LANES.map((_, i) => this.project(laneX(i), 0.27, -0.61));
+    this.onProjection({ targets, terrains, elements });
   }
 
   private project(x: number, y: number, z: number): TerrainPosition {
@@ -327,6 +355,13 @@ export class BattleScene {
 
   private readonly render = (now: number): void => {
     if (this.destroyed) return;
+    for (const [lane, tile] of this.elementTiles.entries()) {
+      const active = this.attack?.lane === lane;
+      const glow = active ? (this.reducedMotion ? 1 : 0.65 + Math.sin(Math.min(1, (now - this.attack!.started) / 840) * Math.PI) * 0.35) : 0;
+      tile.ring.material.opacity = 0.5 + glow * 0.5;
+      tile.crystal.material.emissiveIntensity = 0.35 + glow * 2.4;
+      tile.crystal.position.y = 0.51 + (this.reducedMotion ? 0 : glow * 0.18);
+    }
     for (const slot of this.slots) {
       const highlighted = slot.valid || (this.hover?.lane === slot.lane && this.hover.side === slot.side);
       slot.ring.material.color.set(highlighted ? '#ffdc7d' : slot.side === 'player' ? '#c0dc94' : '#e5a196');
@@ -358,7 +393,7 @@ export class BattleScene {
         const direction = slot.side === 'player' ? -1 : 1;
         const windup = elapsed < 90 ? Math.sin(elapsed / 90 * Math.PI) * 0.2 : 0;
         const facing = elapsed < 340 ? Math.min(1, elapsed / 120) : Math.max(0, 1 - (elapsed - 340) / 500);
-        visual.root.position.z += direction * (lunge * (style.ranged ? 0.34 : 2.65) - windup);
+        visual.root.position.z += direction * (lunge * (style.ranged ? 0.34 : SLOT_DEPTH + 1) - windup);
         visual.model.position.y += lunge * (style.kind === 'slam' ? 0.5 : style.ranged ? 0.18 : 0.33);
         const attackYaw = slot.side === 'player' ? Math.PI : 0;
         visual.model.rotation.y = THREE.MathUtils.lerp(idleYaw, attackYaw, facing);
@@ -390,7 +425,7 @@ export class BattleScene {
     }
     this.effects.update(now);
     const shake = this.effects.shake(now);
-    this.camera.position.set(Math.sin(now * 0.07) * shake * 0.11, 10.2 + Math.cos(now * 0.051) * shake * 0.065, 14.8);
+    this.camera.position.set(Math.sin(now * 0.07) * shake * 0.11, CAMERA_Y + Math.cos(now * 0.051) * shake * 0.065, CAMERA_Z);
     this.camera.lookAt(0, 0.25, 0);
     this.renderer.render(this.scene, this.camera);
     this.frame = requestAnimationFrame(this.render);

@@ -6,7 +6,7 @@
   <div class="top-round"><span class="live-dot"></span> Solo duel <span class="top-divider"></span> ROUND {{ battle().round }}</div>
   <div class="top-actions">
     <button class="outline-button audio-button" aria-label="Audio settings" title="Audio settings" aria-haspopup="dialog" [attr.aria-expanded]="audioOpen()" (click)="audioOpen.set(true)"><span class="button-symbol">{{ audio.settings().muted ? '×' : '♫' }}</span> <span class="audio-button-label">Audio</span></button>
-    <button class="outline-button" (click)="rulesOpen.set(true)"><span class="button-symbol">?</span> How to play</button>
+    <button class="outline-button" aria-haspopup="dialog" [attr.aria-expanded]="rulesOpen()" (click)="rulesOpen.set(true)"><span class="button-symbol">?</span> How to play</button>
     <button class="outline-button" (click)="startNewMatch()"><span class="button-symbol">↻</span> New match</button>
   </div>
 </header>
@@ -42,6 +42,9 @@
             } @else { <span class="empty-rune">{{ lane.icon }}</span><span class="empty-slot-text">Empty</span> }
           </button>
           <div class="terrain"><span class="terrain-icon">{{ lane.icon }}</span><div><strong>{{ lane.name }}</strong><small>{{ lane.subtitle }} · +1 ATK</small></div></div>
+          <div class="element-tile" [class.active]="striking()?.lane === i" [style.--element-color]="elements[lane.realm].color" [attr.aria-label]="elements[lane.realm].name + ' attack effect'" [attr.title]="elements[lane.realm].name + ' activates when either side attacks in this lane'">
+            <span class="element-icon" aria-hidden="true">{{ elements[lane.realm].icon }}</span><span>{{ elements[lane.realm].name }}</span>
+          </div>
           <button class="slot player-slot" [class.occupied]="battle().player.units[i]" [class.valid]="validTarget('player', i)" [class.strike]="striking()?.side === 'player' && striking()?.lane === i" [attr.aria-label]="slotLabel('player', i, battle().player.units[i])" (click)="selectLane('player', i)">
             @if (battle().player.units[i]; as unit) {
               <div class="unit-card" [attr.data-realm]="unit.card.realm">
@@ -94,19 +97,12 @@
         @for (event of events(); track event) { <div class="log-event" [attr.data-type]="event.type"><span class="event-dot"></span><p>{{ event.message }}</p></div> }
       </div>
     </section>
-    <section class="tip-panel"><span class="tip-icon">✦</span><div><h3>Terrain advantage</h3><p>Match a creature to its realm for +1 attack. The Wilds empower every creature.</p></div></section>
+    <section class="tip-panel"><span class="tip-icon">✦</span><div><h3>Terrain advantage</h3><p>Match a creature to its realm for +1 attack. The Wilds empower every creature. Center tiles release elemental effects during attacks.</p></div></section>
   </aside>
 </main>
 
 @if (rulesOpen()) {
-  <div class="modal-backdrop" (click)="rulesOpen.set(false)">
-    <section class="modal" role="dialog" aria-modal="true" aria-label="How to play" (click)="$event.stopPropagation()">
-      <button class="modal-close" aria-label="Close rules" (click)="rulesOpen.set(false)">×</button>
-      <span class="modal-emblem">✧</span><h2>How to play</h2><p>Reduce the Hollow King's health from 30 to zero to claim the four lands.</p>
-      <ol class="rules-list"><li><strong>Summon a creature.</strong> Select a card, then choose one of your empty lanes. The number in the corner is its energy cost.</li><li><strong>Harness your terrain.</strong> Creatures gain +1 attack on matching terrain or in the Wilds.</li><li><strong>Cast spells.</strong> Stormstrike damages an enemy creature. Sun Elixir restores an injured allied creature's health.</li><li><strong>End your turn.</strong> Each of your creatures attacks the opposing creature, or the rival directly if the lane is empty. Creatures with zero health are defeated.</li><li><strong>Prepare for the rival.</strong> The AI takes its turn under the same rules. You draw a card and refill energy at the start of each round. Energy grows from 3 to 6. An empty deck causes increasing fatigue damage.</li></ol>
-      <button class="end-turn" (click)="rulesOpen.set(false)">Back to battle <span>→</span></button>
-    </section>
-  </div>
+  <app-tutorial [firstVisit]="firstTutorial" (dismissed)="closeTutorial()" />
 }
 @if (battle().winner && !busy()) {
   <div class="modal-backdrop"><section class="modal result-modal" role="dialog" aria-modal="true" aria-label="Match result"><span class="modal-emblem">{{ battle().winner === 'player' ? '♛' : '☾' }}</span><h2>{{ battle().winner === 'player' ? 'The lands are yours!' : 'The realm has fallen' }}</h2><p>{{ battle().winner === 'player' ? 'You defeated the Hollow King.' : 'The Hollow King won this duel.' }} The battle lasted {{ battle().round }} rounds.</p><div class="result-score"><div><small>YOU</small><strong>{{ battle().player.health }}</strong></div><span>✦</span><div><small>RIVAL</small><strong>{{ battle().rival.health }}</strong></div></div><button class="end-turn" (click)="startNewMatch()">Play again <span>→</span></button></section></div>

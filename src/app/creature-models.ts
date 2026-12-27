@@ -3,6 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sculptSporeSeer } from './spore-seer-model';
 import { sculptMossguard, sculptThornFox, sculptElderbark, sculptCinderling, sculptMagmaBrute, sculptAshwing, sculptFrostfang, sculptTidecaller, sculptMoonweaver } from './reference-creatures';
 import { SurfaceFinish, SurfaceLibrary } from './visual-materials';
+import { curvedTube } from './model-sculpting';
+import type { HeroPortrait } from './game';
+import { sculptHero } from './hero-model';
 
 type Color = THREE.ColorRepresentation;
 type Position = [number, number, number];
@@ -108,9 +111,28 @@ function compactModel(group: THREE.Group): void {
   }
 }
 
-export function createCreatureModel(id: string, surfaces?: SurfaceLibrary): CreatureModel {
+function sculptViper(s: Sculptor): void {
+  const scales = '#23834b';
+  const coil = new THREE.TorusGeometry(0.74, 0.21, 12, 36);
+  s.mesh(coil, scales, [0, 0.21, 0], [1, 1, 0.8]).rotation.x = Math.PI / 2;
+  s.mesh(coil, '#166044', [0, 0.54, -0.12], [0.81, 0.82, 0.68]).rotation.x = Math.PI / 2;
+  curvedTube(s, [[0.58, 0.54, -0.1], [0.42, 0.85, -0.37], [0, 1.2, -0.3], [0, 1.7, 0.16]], 0.23, scales, 'hide');
+  s.sphere('#a9c659', [0, 1.32, -0.07], [0.18, 0.44, 0.18]).rotation.x = 0.68;
+  s.sphere(scales, [0, 1.79, 0.28], [0.46, 0.32, 0.5]);
+  s.sphere('#172f24', [0, 1.59, 0.59], [0.32, 0.11, 0.32]);
+  s.sphere('#77aa45', [0, 1.48, 0.59], [0.33, 0.1, 0.32]);
+  for (const side of [-1, 1]) {
+    s.sphere('#ffe34a', [side * 0.31, 1.89, 0.56], [0.12, 0.1, 0.09], true);
+    s.sphere('#0b1914', [side * 0.31, 1.89, 0.642], [0.025, 0.085, 0.017]);
+    s.mesh(new THREE.ConeGeometry(0.055, 0.31, 10), '#fff7cd', [side * 0.21, 1.59, 0.78]).rotation.z = Math.PI;
+  }
+}
+
+export function createCreatureModel(id: string | HeroPortrait, surfaces?: SurfaceLibrary): CreatureModel {
   const sculptor = new Sculptor(surfaces, true);
+  if (typeof id !== 'string') sculptHero(sculptor, id);
   switch (id) {
+    case 'viper': sculptViper(sculptor); break;
     case 'beetle': sculptMossguard(sculptor); break;
     case 'spore': sculptSporeSeer(sculptor); break;
     case 'fox': sculptThornFox(sculptor); break;
@@ -121,7 +143,8 @@ export function createCreatureModel(id: string, surfaces?: SurfaceLibrary): Crea
     case 'wolf': sculptFrostfang(sculptor); break;
     case 'elemental': sculptTidecaller(sculptor); break;
     case 'witch': sculptMoonweaver(sculptor); break;
-    default: sculptor.rock('#aebc85', [0, 0.65, 0], [0.48, 0.65, 0.48]);
+    default:
+      if (typeof id === 'string') sculptor.rock('#aebc85', [0, 0.65, 0], [0.48, 0.65, 0.48]);
   }
   compactModel(sculptor.group);
   const bounds = new THREE.Box3().setFromObject(sculptor.group);

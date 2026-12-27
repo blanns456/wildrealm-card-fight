@@ -1,10 +1,13 @@
 import { Component, computed, HostListener, signal } from '@angular/core';
-import { Battle, Card, Side, LANES, MAX_HEALTH, MAX_HAND, attackPower, canPlay, chooseAiMove, maxEnergy, newBattle, nextTurn, playCard, resolveLane, slotLabel } from './game';
+import { Battle, Card, Side, Skill, LANES, MAX_HEALTH, MAX_HAND, attackPower, canPlay, chooseAiMove, maxEnergy, newBattle, nextTurn, playCard, resolveLane, slotLabel, summonSignature, summonPlayerSignature } from './game';
 import { Battlefield3DComponent } from './battlefield-3d.component';
 import { LaneTarget } from './battle-scene';
 import { GameAudioService } from './game-audio.service';
 import { attackStyle, CombatCue, ELEMENTAL_EFFECTS } from './battle-effects';
 import { TutorialComponent } from './tutorial.component';
+import { CHAPTERS, clearedChapters, saveProgress } from './story';
+import { createHero, HERO_SKILLS, loadHero, saveHero } from './hero';
+import { portraitUrl } from './hero-portrait';
 
 const TUTORIAL_SEEN_KEY = 'wildrealm-tutorial-seen';
 
@@ -28,7 +31,19 @@ export class AppComponent {
   readonly elements = ELEMENTAL_EFFECTS;
   readonly maxHealth = MAX_HEALTH;
   readonly maxHand = MAX_HAND;
-  readonly battle = signal<Battle>(newBattle());
+  readonly hero = signal(loadHero());
+  readonly battle = signal<Battle>(newBattle(undefined, this.hero() ?? undefined));
+  readonly heroSkills = HERO_SKILLS;
+  readonly chosenSkills = computed(() => this.hero()?.skills.map(id => HERO_SKILLS.find(skill => skill.id === id)!) ?? []);
+  readonly heroDialog = signal<'builder' | 'card' | null>(null);
+  readonly picks = signal<readonly Skill[]>([]);
+  readonly sacrifices = signal<number[]>([]);
+  readonly heroStatus = computed(() => {
+    const { player, playerSignature } = this.battle();
+    if (playerSignature?.used) return player.units.some(unit => unit?.card === playerSignature.card) ? 'Active' : 'Spent';
+    const count = player.units.filter(Boolean).length;
+    return count >= 2 ? 'Ready' : `${count}/2 creatures`;
+  });
   readonly selected = signal<number | null>(null);
   readonly busy = signal(false);
   readonly striking = signal<{ side: Side; lane: number } | null>(null);
@@ -36,6 +51,12 @@ export class AppComponent {
   firstTutorial = !hasSeenTutorial();
   readonly rulesOpen = signal(this.firstTutorial);
   readonly audioOpen = signal(false);
+  readonly chapters = CHAPTERS;
+  readonly cleared = signal(clearedChapters());
+  readonly level = signal(0);
+  readonly chapter = computed(() => this.level() ? CHAPTERS[this.level() - 1] : null);
+  readonly preview = signal(0);
+  readonly previewChapter = computed(() => this.preview() ? CHAPTERS[this.preview() - 1] : null);
   readonly view3d = signal(true);
   readonly rendererUnavailable = signal(false);
   readonly selectedCard = computed(() => {
@@ -44,6 +65,12 @@ export class AppComponent {
   });
   readonly energyLimit = computed(() => maxEnergy(this.battle().round));
   readonly events = computed(() => [...this.battle().events].reverse());
+  readonly signatureStatus = computed(() => {
+    const { signature, rival } = this.battle();
+    if (signature?.used) return rival.units.some(unit => unit?.card === signature.card) ? 'Active' : 'Spent';
+    const count = rival.units.filter(Boolean).length;
+    return count >= 2 ? 'Ready' : `${count}/2 creatures`;
+  });
   readonly handHint = computed(() => {
     const card = this.selectedCard();
     if (!card) return 'Choose a card to see where you can play it.';
@@ -80,7 +107,7 @@ export class AppComponent {
   readonly power = attackPower;
 
   artImage(card: Card): string {
-    return `url('assets/card-${card.art}.jpg')`;
+    return typeof card.art === 'number' ? `url('assets/card-${card.art}.jpg')` : `url("${portraitUrl(card.art)}")`;
   }
 
   selectCard(index: number): void {
@@ -118,7 +145,50 @@ export class AppComponent {
     }
   }
 
-  startNewMatch(): void {
+  openStory(level = this.level() || Math.min(this.cleared() + 1, CHAPTERS.length)): void {
+    this.preview.set(level);
+  }
+
+  openHero(build = !this.hero()): void {
+    this.picks.set(this.hero()?.skills ?? []);
+    this.sacrifices.set([]);
+    this.heroDialog.set(build ? 'builder' : 'card');
+  }
+
+  toggleSkill(skill: Skill): void {
+    const picks = this.picks();
+    if (picks.includes(skill)) this.picks.set(picks.filter(id => id !== skill));
+    else if (picks.length < 3) this.picks.set([...picks, skill]);
+  }
+
+  generateHero(): void {
+    const hero = createHero(this.picks());
+    if (!hero || this.busy() || this.battle().playerSignature?.used) return;
+    this.hero.set(hero);
+    saveHero(hero);
+    this.battle.update(battle => ({ ...battle, playerSignature: { card: hero, used: false } }));
+    this.heroDialog.set('card');
+  }
+
+  selectSacrifice(lane: number): void {
+    const selected = this.sacrifices();
+    if (selected.includes(lane)) this.sacrifices.set(selected.filter(index => index !== lane));
+    else if (selected.length < 2) this.sacrifices.set([...selected, lane]);
+  }
+
+  summonHero(): void {
+    const [first, second] = this.sacrifices();
+    if (this.busy() || !summonPlayerSignature(this.battle(), first, second)) return;
+    this.heroDialog.set(null);
+    this.selected.set(null);
+    this.refresh();
+    this.audio.play('summon');
+  }
+
+  startNewMatch(level = this.level()): void {
+    this.heroDialog.set(null);
+    this.level.set(level);
+    this.preview.set(0);
     this.matchId++;
     this.selected.set(null);
     this.busy.set(false);
@@ -126,7 +196,7 @@ export class AppComponent {
     this.combatCue.set(null);
     this.rulesOpen.set(false);
     this.audioOpen.set(false);
-    this.battle.set(newBattle());
+    this.battle.set(newBattle(this.chapter()?.signature, this.hero() ?? undefined));
     this.audio.play('turn');
   }
 
@@ -159,12 +229,18 @@ export class AppComponent {
     this.audio.play('turn');
     if (!await this.pause(550, matchId)) return;
 
-    let move = chooseAiMove(this.battle());
+    const preference = this.chapter()?.preference;
+    let move = chooseAiMove(this.battle(), preference);
     while (move && !this.battle().winner) {
       this.playCardWithSound(this.battle(), 'rival', move.handIndex, move.lane);
       this.refresh();
       if (!await this.pause(650, matchId)) return;
-      move = chooseAiMove(this.battle());
+      move = chooseAiMove(this.battle(), preference);
+    }
+    if (summonSignature(this.battle())) {
+      this.audio.play('summon');
+      this.refresh();
+      if (!await this.pause(850, matchId)) return;
     }
     if (!await this.attackRow('rival', matchId)) return;
     nextTurn(this.battle());
@@ -229,6 +305,10 @@ export class AppComponent {
   private finishResolution(): void {
     this.busy.set(false);
     const winner = this.battle().winner;
+    if (winner === 'player' && this.level() === this.cleared() + 1) {
+      this.cleared.set(this.level());
+      saveProgress(this.level());
+    }
     this.audio.play(winner ? winner === 'player' ? 'victory' : 'loss' : 'turn');
   }
 
@@ -241,6 +321,8 @@ export class AppComponent {
   escape(): void {
     if (this.rulesOpen()) return; // The tutorial dialog handles Escape.
     if (this.audioOpen()) this.audioOpen.set(false);
+    else if (this.heroDialog()) this.heroDialog.set(null);
+    else if (this.preview()) this.preview.set(0);
     else this.selected.set(null);
   }
 

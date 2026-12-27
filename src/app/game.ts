@@ -9,7 +9,7 @@ export interface Card {
   art: number;
   attack?: number;
   health?: number;
-  effect?: 'damage' | 'heal';
+  effect?: 'damage' | 'heal' | 'reflect' | 'empower';
   amount?: number;
   description: string;
 }
@@ -17,6 +17,8 @@ export interface Card {
 export interface Unit {
   card: Card;
   health: number;
+  reflectTrap?: boolean;
+  empowered?: boolean;
 }
 
 export interface Fighter {
@@ -57,7 +59,9 @@ export const CARDS: Card[] = [
   { id: 'wolf', name: 'Frostfang', realm: 'tide', cost: 2, attack: 3, health: 3, art: 8, description: 'The winter wind given form.' },
   { id: 'elemental', name: 'Tidecaller', realm: 'tide', cost: 3, attack: 3, health: 6, art: 9, description: 'The currents obey its silent command.' },
   { id: 'witch', name: 'Moonweaver', realm: 'tide', cost: 2, attack: 2, health: 4, art: 10, description: 'Draws strength from the silver moon.' },
-  { id: 'bolt', name: 'Stormstrike', realm: 'tide', cost: 2, effect: 'damage', amount: 4, art: 11, description: 'Deal 4 damage to one enemy creature.' }
+  { id: 'bolt', name: 'Stormstrike', realm: 'tide', cost: 2, effect: 'damage', amount: 4, art: 11, description: 'Deal 4 damage to one enemy creature.' },
+  { id: 'mirror', name: 'Mirror Trap', realm: 'wild', cost: 1, effect: 'reflect', art: 12, description: 'When hit, your creature vanishes and reflects the full hit.' },
+  { id: 'pact', name: 'Blood Pact', realm: 'ember', cost: 0, effect: 'empower', amount: 3, art: 13, description: 'Spend hero health to double an ally’s attack and health.' }
 ];
 
 export const MAX_HEALTH = 30;
@@ -96,7 +100,21 @@ function log(battle: Battle, message: string, type: BattleEvent['type']): void {
 
 export function attackPower(unit: Unit, lane: number): number {
   const affinity = LANES[lane].realm;
-  return unit.card.attack! + (affinity === unit.card.realm || affinity === 'wild' ? 1 : 0);
+  const power = unit.card.attack! + (affinity === unit.card.realm || affinity === 'wild' ? 1 : 0);
+  return unit.empowered ? power * 2 : power;
+}
+
+export function maxUnitHealth(unit: Unit): number {
+  return unit.empowered ? unit.card.health! * 2 : unit.card.health!;
+}
+
+export function slotLabel(side: Side, lane: number, unit: Unit | null): string {
+  const location = `${side === 'player' ? 'Your' : 'Rival'} ${LANES[lane].name}`;
+  if (!unit) return `${location}, empty creature slot`;
+  const stats = `${unit.card.name}, ${attackPower(unit, lane)} attack, ${unit.health} of ${maxUnitHealth(unit)} health`;
+  const pact = unit.empowered ? ', Blood Pact active' : '';
+  const mirror = unit.reflectTrap ? ', Mirror Trap armed' : '';
+  return `${location}, ${stats}${pact}${mirror}`;
 }
 
 export function canPlay(battle: Battle, side: Side, handIndex: number, lane: number): boolean {
@@ -104,9 +122,17 @@ export function canPlay(battle: Battle, side: Side, handIndex: number, lane: num
   const card = fighter.hand[handIndex];
   if (battle.winner || battle.turn !== side || !card || card.cost > fighter.energy || lane < 0 || lane >= LANES.length) return false;
   if (card.effect === 'damage') return !!battle[other(side)].units[lane];
+  if (card.effect === 'empower') {
+    const ally = fighter.units[lane];
+    return fighter.health > card.amount! && !!ally && !ally.empowered;
+  }
+  if (card.effect === 'reflect') {
+    const ally = fighter.units[lane];
+    return !!ally && !ally.reflectTrap;
+  }
   if (card.effect === 'heal') {
     const ally = fighter.units[lane];
-    return !!ally && ally.health < ally.card.health!;
+    return !!ally && ally.health < maxUnitHealth(ally);
   }
   return !fighter.units[lane];
 }
@@ -126,9 +152,19 @@ export function playCard(battle: Battle, side: Side, handIndex: number, lane: nu
       enemy.units[lane] = null;
       log(battle, `${target.card.name} was defeated.`, 'combat');
     }
+  } else if (card.effect === 'empower') {
+    const target = fighter.units[lane]!;
+    fighter.health -= card.amount!;
+    target.empowered = true;
+    target.health *= 2;
+    log(battle, `${actor} sacrifice${side === 'rival' ? 's' : ''} ${card.amount} health to double ${target.card.name}’s attack and health.`, side);
+  } else if (card.effect === 'reflect') {
+    const target = fighter.units[lane]!;
+    target.reflectTrap = true;
+    log(battle, `${actor} set${side === 'rival' ? 's' : ''} Mirror Trap on ${target.card.name}.`, side);
   } else if (card.effect === 'heal') {
     const target = fighter.units[lane]!;
-    target.health = Math.min(target.card.health!, target.health + card.amount!);
+    target.health = Math.min(maxUnitHealth(target), target.health + card.amount!);
     log(battle, `${actor} restore${side === 'rival' ? 's' : ''} health to ${target.card.name}.`, side);
   } else {
     fighter.units[lane] = { card, health: card.health! };
@@ -148,6 +184,16 @@ export function resolveLane(battle: Battle, side: Side, lane: number): void {
     enemy.health = Math.max(0, enemy.health - damage);
     log(battle, `${attacker.card.name} deals ${damage} direct damage.`, 'combat');
     if (enemy.health === 0) battle.winner = side;
+    return;
+  }
+  if (defender.reflectTrap) {
+    enemy.units[lane] = null;
+    attacker.health -= damage;
+    log(battle, `${defender.card.name} vanishes. Mirror Trap reflects ${damage} damage to ${attacker.card.name}.`, 'combat');
+    if (attacker.health <= 0) {
+      battle[side].units[lane] = null;
+      log(battle, `${attacker.card.name} was defeated.`, 'combat');
+    }
     return;
   }
   defender.health -= damage;
@@ -185,10 +231,24 @@ export function chooseAiMove(battle: Battle): { handIndex: number; lane: number 
       let score: number;
       if (card.effect === 'damage') {
         score = 2 + Math.min(card.amount!, enemy!.health) + (enemy!.health <= card.amount! ? 5 : 0);
+      } else if (card.effect === 'empower') {
+        if (enemy?.reflectTrap) continue;
+        const power = attackPower(ally!, lane);
+        const lethal = !enemy && power * 2 >= battle.player.health;
+        if (!lethal && battle.rival.health <= card.amount! + 3) continue;
+        score = power + ally!.health - card.amount!;
+        if (lethal) score += 100;
+        else if (enemy && power < enemy.health && power * 2 >= enemy.health) score += 5;
+      } else if (card.effect === 'reflect') {
+        if (!enemy || enemy.reflectTrap || attackPower(ally!, lane) >= enemy.health) continue;
+        const incoming = attackPower(enemy, lane);
+        if (incoming < ally!.health) continue;
+        score = incoming + (incoming >= enemy.health ? 5 : 0);
       } else if (card.effect === 'heal') {
-        score = Math.min(card.amount!, ally!.card.health! - ally!.health) + (ally!.health <= 2 ? 2 : 0);
+        score = Math.min(card.amount!, maxUnitHealth(ally!) - ally!.health) + (ally!.health <= 2 ? 2 : 0);
       } else {
         const power = attackPower({ card, health: card.health! }, lane);
+        if (enemy?.reflectTrap && power >= card.health!) continue;
         score = power * 1.6 + card.health! * 0.65 + (enemy ? (attackPower(enemy, lane) * 0.8 + (power >= enemy.health ? 4 : 0)) : 2);
         if (!enemy && power >= battle.player.health) score += 100;
       }

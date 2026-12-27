@@ -14,7 +14,8 @@
     <button class="target" [class.is-valid]="isValid(target.side, target.lane)" [class.is-rival]="target.side === 'rival'" [style.left.%]="target.x" [style.top.%]="target.top" [style.width.%]="target.width" [style.height.%]="target.height" [attr.aria-label]="label(target.side, target.lane)" (click)="targetClick.emit(target)" (pointerenter)="hover(target)" (pointerleave)="hover(null)" (focus)="hover(target)" (blur)="hover(null)">
       @if (battle[target.side].units[target.lane]; as unit) {
         <span class="unit-label" [attr.data-realm]="unit.card.realm">
-          <strong>{{ unit.card.name }}</strong>
+          <strong>{{ unit.card.name }} @if (unit.empowered) { <span class="health-stat" title="Blood Pact active">×2</span> }</strong>
+          @if (unit.reflectTrap) { <span class="trap-label" title="Mirror Trap armed">↩ Trap</span> }
           <span class="stat-line"><span class="attack-stat" title="Attack">⚔ {{ power(unit, target.lane) }}</span><span class="health-stat" title="Current health">♥ {{ unit.health }}</span></span>
         </span>
         @if (isValid(target.side, target.lane)) { <span class="target-action">Cast here</span> }

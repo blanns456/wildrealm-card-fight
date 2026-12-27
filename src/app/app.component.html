@@ -36,6 +36,8 @@
           <button class="slot rival-slot" [class.occupied]="battle().rival.units[i]" [class.valid]="validTarget('rival', i)" [class.strike]="striking()?.side === 'rival' && striking()?.lane === i" [attr.aria-label]="slotLabel('rival', i, battle().rival.units[i])" (click)="selectLane('rival', i)">
             @if (battle().rival.units[i]; as unit) {
               <div class="unit-card" [attr.data-realm]="unit.card.realm">
+                @if (unit.reflectTrap) { <span class="trap-label" title="Mirror Trap armed">↩ Trap</span> }
+                @if (unit.empowered) { <span class="trap-label pact" title="Blood Pact active">×2</span> }
                 <div class="unit-art" [style.background-image]="artImage(unit.card)"></div>
                 <div class="unit-details"><span>{{ unit.card.name }}</span><div class="unit-stats"><b class="attack-stat" title="Attack">⚔ {{ power(unit, i) }}</b><b class="health-stat" title="Health">♥ {{ unit.health }}</b></div></div>
               </div>
@@ -48,6 +50,8 @@
           <button class="slot player-slot" [class.occupied]="battle().player.units[i]" [class.valid]="validTarget('player', i)" [class.strike]="striking()?.side === 'player' && striking()?.lane === i" [attr.aria-label]="slotLabel('player', i, battle().player.units[i])" (click)="selectLane('player', i)">
             @if (battle().player.units[i]; as unit) {
               <div class="unit-card" [attr.data-realm]="unit.card.realm">
+                @if (unit.reflectTrap) { <span class="trap-label" title="Mirror Trap armed">↩ Trap</span> }
+                @if (unit.empowered) { <span class="trap-label pact" title="Blood Pact active">×2</span> }
                 <div class="unit-art" [style.background-image]="artImage(unit.card)"></div>
                 <div class="unit-details"><span>{{ unit.card.name }}</span><div class="unit-stats"><b class="attack-stat" title="Attack">⚔ {{ power(unit, i) }}</b><b class="health-stat" title="Health">♥ {{ unit.health }}</b></div></div>
               </div>
@@ -72,10 +76,25 @@
       <div class="hand-header"><div><h2>Your hand <span>{{ battle().player.hand.length }} / {{ maxHand }}</span></h2><p>{{ handHint() }}</p></div>@if (selectedCard()) { <button class="text-button" (click)="selected.set(null)">Deselect ×</button> }</div>
       <div class="hand">
         @for (card of battle().player.hand; track $index; let index = $index) {
-          <button class="hand-card" [attr.data-realm]="card.realm" [class.selected]="selected() === index" [class.unaffordable]="card.cost > battle().player.energy" [attr.aria-pressed]="selected() === index" [disabled]="busy() || !!battle().winner" (click)="selectCard(index)">
-            <div class="card-art" [style.background-image]="artImage(card)"><span class="card-cost" title="Energy cost">{{ card.cost }}</span><span class="card-realm">{{ card.realm }}</span></div>
-            <div class="card-body"><strong class="card-name">{{ card.name }}</strong><span class="card-kind">{{ card.effect ? 'Spell' : 'Creature' }}</span><p>{{ card.description }}</p>
-              @if (!card.effect) { <div class="hand-stats"><span class="attack-stat" title="Attack">⚔ {{ card.attack }}</span><span class="health-stat" title="Health">♥ {{ card.health }}</span></div> } @else { <div class="spell-stat">✦ {{ card.effect === 'heal' ? 'Heal' : 'Damage' }} {{ card.amount }}</div> }
+          <button class="hand-card" [attr.data-realm]="card.realm" [class.selected]="selected() === index" [class.unaffordable]="card.cost > battle().player.energy || (card.effect === 'empower' && battle().player.health <= card.amount!)" [attr.aria-pressed]="selected() === index" [disabled]="busy() || !!battle().winner" (click)="selectCard(index)">
+            <div class="card-art" [style.background-image]="artImage(card)">
+              @if (card.effect === 'empower') {
+                <span class="card-cost pact" title="Hero health cost">♥{{ card.amount }}</span>
+              } @else {
+                <span class="card-cost" title="Energy cost">{{ card.cost }}</span>
+              }
+              <span class="card-realm">{{ card.realm }}</span>
+            </div>
+            <div class="card-body"><strong class="card-name">{{ card.name }}</strong><span class="card-kind">{{ card.effect === 'reflect' || card.effect === 'empower' ? 'Trap' : card.effect ? 'Spell' : 'Creature' }}</span><p>{{ card.description }}</p>
+              @if (!card.effect) {
+                <div class="hand-stats"><span class="attack-stat" title="Attack">⚔ {{ card.attack }}</span><span class="health-stat" title="Health">♥ {{ card.health }}</span></div>
+              } @else if (card.effect === 'reflect') {
+                <div class="spell-stat">↩ Reflect</div>
+              } @else if (card.effect === 'empower') {
+                <div class="hand-stats"><span class="attack-stat">⚔ ×2</span><span class="health-stat">♥ ×2</span></div>
+              } @else {
+                <div class="spell-stat">✦ {{ card.effect === 'heal' ? 'Heal' : 'Damage' }} {{ card.amount }}</div>
+              }
             </div>
           </button>
         } @empty { <div class="empty-hand">Your hand is empty. End your turn to draw a card.</div> }

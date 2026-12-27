@@ -19,6 +19,7 @@
 .unit-label,.empty-label,.target-action { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); white-space: nowrap; }
 .unit-label { display: flex; flex-direction: column; gap: 2px; min-width: 84px; padding: 3px 9px 4px; color: #f8edd7; background: linear-gradient(#24342ff2,#162420f2); border: 1px solid var(--realm-accent); border-radius: 5px; box-shadow: 0 2px 7px #0007; line-height: 1.2; pointer-events: none; }
 .unit-label strong { font: bold 12px Georgia,serif; }
+.trap-label { color: #e1ccff; font-size: 10px; font-weight: 700; }
 .stat-line { display: flex; justify-content: center; gap: 12px; font-size: 12px; font-weight: 700; }
 .attack-stat { color: #f6ce78; }
 .health-stat { color: #f1a79a; }

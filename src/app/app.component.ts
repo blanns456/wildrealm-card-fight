@@ -1,5 +1,5 @@
 import { Component, computed, HostListener, signal } from '@angular/core';
-import { Battle, Card, Side, Unit, LANES, MAX_HEALTH, MAX_HAND, attackPower, canPlay, chooseAiMove, maxEnergy, newBattle, nextTurn, playCard, resolveLane } from './game';
+import { Battle, Card, Side, LANES, MAX_HEALTH, MAX_HAND, attackPower, canPlay, chooseAiMove, maxEnergy, newBattle, nextTurn, playCard, resolveLane, slotLabel } from './game';
 import { Battlefield3DComponent } from './battlefield-3d.component';
 import { LaneTarget } from './battle-scene';
 import { GameAudioService } from './game-audio.service';
@@ -48,6 +48,17 @@ export class AppComponent {
     const card = this.selectedCard();
     if (!card) return 'Choose a card to see where you can play it.';
     if (card.cost > this.battle().player.energy) return 'You need more energy to play this card.';
+    if (card.effect === 'empower') {
+      if (this.battle().player.health <= card.amount!) return `You need more than ${card.amount} hero health to play Blood Pact.`;
+      return LANES.some((_, lane) => this.validTarget('player', lane))
+        ? `Select an ally to spend ${card.amount} hero health and double its attack and health.`
+        : 'Blood Pact needs an ally without a Blood Pact.';
+    }
+    if (card.effect === 'reflect') {
+      return LANES.some((_, lane) => this.validTarget('player', lane))
+        ? 'Select a highlighted ally to set Mirror Trap.'
+        : 'Mirror Trap needs an ally without a trap.';
+    }
     const side = card.effect === 'damage' ? 'rival' : 'player';
     if (!LANES.some((_, lane) => this.validTarget(side, lane))) return 'There are no valid targets for this card.';
     return 'Select a highlighted lane to play your card.';
@@ -95,9 +106,7 @@ export class AppComponent {
     }
   }
 
-  slotLabel(side: Side, lane: number, unit: Unit | null): string {
-    return `${side === 'player' ? 'Your' : 'Rival'} ${this.lanes[lane].name} ${unit ? `${unit.card.name}, ${this.power(unit, lane)} attack, ${unit.health} health` : 'empty creature slot'}`;
-  }
+  readonly slotLabel = slotLabel;
 
   closeTutorial(): void {
     this.rulesOpen.set(false);
@@ -172,6 +181,8 @@ export class AppComponent {
       const opponent = side === 'player' ? 'rival' : 'player';
       this.combatCue.set({ action: 'spell', cardId: card.id, side: opponent, lane, amount: card.amount!, time: performance.now() });
       if (!battle[opponent].units[lane]) this.audio.play('defeat');
+    } else if (card.effect === 'reflect' || card.effect === 'empower') {
+      this.audio.play('magic');
     } else if (card.effect === 'heal') {
       this.audio.play('heal');
       const healed = battle[side].units[lane]!.health - previousHealth;
@@ -197,8 +208,12 @@ export class AppComponent {
       const opponent = side === 'player' ? 'rival' : 'player';
       const defender = this.battle()[opponent].units[lane];
       resolveLane(this.battle(), side, lane);
-      this.combatCue.set({ action: 'attack', cardId: attacker.card.id, side: opponent, lane, amount: attackPower(attacker, lane), time: performance.now() });
-      this.audio.play(style.kind === 'slam' ? 'slam' : 'impact');
+      const reflected = defender?.reflectTrap;
+      this.combatCue.set({
+        action: 'attack', cardId: attacker.card.id, side: reflected ? side : opponent,
+        lane, amount: attackPower(attacker, lane), time: performance.now()
+      });
+      this.audio.play(reflected ? 'magic' : style.kind === 'slam' ? 'slam' : 'impact');
       if (defender && !this.battle()[opponent].units[lane]) this.audio.play('defeat');
       this.refresh();
       if (!await this.pause(500, matchId)) return false;

@@ -1,5 +1,5 @@
 import { AfterViewInit, Component, ElementRef, EventEmitter, Input, NgZone, OnChanges, OnDestroy, Output, ViewChild, signal } from '@angular/core';
-import { Battle, LANES, Side, attackPower } from './game';
+import { Battle, LANES, Side, attackPower, slotLabel } from './game';
 import { BattleScene, BoardProjection, LaneTarget } from './battle-scene';
 import { CombatCue, ELEMENTAL_EFFECTS } from './battle-effects';
 
@@ -56,8 +56,7 @@ export class Battlefield3DComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   label(side: Side, lane: number): string {
-    const unit = this.battle[side].units[lane];
-    return `${side === 'player' ? 'Your' : 'Rival'} ${LANES[lane].name}: ${unit ? `${unit.card.name}, ${attackPower(unit, lane)} attack, ${unit.health} health` : 'empty creature slot'}`;
+    return slotLabel(side, lane, this.battle[side].units[lane]);
   }
 
   hover(target: LaneTarget | null): void { this.scene?.setHover(target); }

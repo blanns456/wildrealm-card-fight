@@ -13,6 +13,8 @@ export interface CombatCue {
 type AttackKind = 'slash' | 'claw' | 'slam' | 'fire' | 'ice' | 'water' | 'arcane' | 'nature';
 interface AttackStyle { kind: AttackKind; color: string; core: string; ranged: boolean; weight: number; }
 const ATTACKS: Record<string, AttackStyle> = {
+  'custom-hero': { kind: 'arcane', color: '#c6a3ff', core: '#fff4d4', ranged: true, weight: 1.2 },
+  viper: { kind: 'nature', color: '#8dfb39', core: '#e4ff89', ranged: true, weight: 1.2 },
   beetle: { kind: 'slash', color: '#d6e49c', core: '#fff5d6', ranged: false, weight: 0.8 },
   fox: { kind: 'claw', color: '#ffc77c', core: '#fff5d6', ranged: false, weight: 0.65 },
   ent: { kind: 'slam', color: '#a9ce70', core: '#e7f5b3', ranged: false, weight: 1.2 },

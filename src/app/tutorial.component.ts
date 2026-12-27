@@ -3,10 +3,10 @@ import { Battle, CARDS, Card, LANES, Side, Unit, attackPower, canPlay, newBattle
 import { ELEMENTAL_EFFECTS } from './battle-effects';
 
 const LESSONS = [
-  { title: 'Welcome to Wildrealm', description: 'Defeat the Hollow King by reducing his health to zero. Both guardians begin with 30 health.' },
+  { title: 'Welcome to Wildrealm', description: 'Reduce your rival’s health to zero to win. Both guardians begin with 30 health. Choose Story to play through ten levels.' },
   { title: 'Summon your first creature', description: 'Select Mossguard, then choose a glowing empty slot on your side. Matching terrain and the Wilds give your creature +1 attack.' },
   { title: 'Cast your spells', description: 'Try Stormstrike on the enemy and Sun Elixir on your injured ally. Spells cost energy just like creatures.' },
-  { title: 'End your turn to attack', description: 'Your creatures attack automatically and the center tiles release elemental effects. An enemy in the same lane takes the hit. An empty enemy slot means direct damage to the Hollow King.' },
+  { title: 'End your turn to attack', description: 'Your creatures attack automatically and the center tiles release elemental effects. An enemy in the same lane takes the hit. An empty enemy slot means direct damage to your rival.' },
   { title: 'You’re ready for battle', description: 'Use your energy wisely, protect your health, and keep pressure on the enemy across all four lands.' }
 ];
 

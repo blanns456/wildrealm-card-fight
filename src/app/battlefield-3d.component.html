@@ -16,7 +16,7 @@
         <span class="unit-label" [attr.data-realm]="unit.card.realm">
           <strong>{{ unit.card.name }} @if (unit.empowered) { <span class="health-stat" title="Blood Pact active">×2</span> }</strong>
           @if (unit.reflectTrap) { <span class="trap-label" title="Mirror Trap armed">↩ Trap</span> }
-          <span class="stat-line"><span class="attack-stat" title="Attack">⚔ {{ power(unit, target.lane) }}</span><span class="health-stat" title="Current health">♥ {{ unit.health }}</span></span>
+          <span class="stat-line"><span class="attack-stat" [class.weakened]="(unit.attackBonus ?? 0) < 0" title="Attack">⚔ {{ power(unit, target.lane) }}</span><span class="health-stat" title="Current health">♥ {{ unit.health }}</span></span>
         </span>
         @if (isValid(target.side, target.lane)) { <span class="target-action">Cast here</span> }
       } @else {

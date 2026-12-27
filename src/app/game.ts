@@ -1,17 +1,33 @@
+import type { RivalPreference } from './story';
+
 export type Realm = 'grove' | 'ember' | 'tide' | 'wild';
 export type Side = 'player' | 'rival';
+export type Skill = 'venom' | 'embers' | 'tide' | 'trick' | 'roots' | 'eclipse' | 'rally' | 'flare' | 'frost' | 'drain';
+
+export interface HeroPortrait {
+  seed: number;
+  colors: readonly [string, string, string];
+  skill: Skill;
+}
 
 export interface Card {
   id: string;
   name: string;
   realm: Realm;
   cost: number;
-  art: number;
+  art: number | HeroPortrait;
   attack?: number;
   health?: number;
   effect?: 'damage' | 'heal' | 'reflect' | 'empower';
   amount?: number;
+  skills?: readonly Skill[];
   description: string;
+}
+
+export interface SignatureCard extends Card {
+  skills: readonly Skill[];
+  attack: number;
+  health: number;
 }
 
 export interface Unit {
@@ -19,6 +35,7 @@ export interface Unit {
   health: number;
   reflectTrap?: boolean;
   empowered?: boolean;
+  attackBonus?: number;
 }
 
 export interface Fighter {
@@ -32,6 +49,8 @@ export interface Fighter {
 
 export interface BattleEvent { message: string; type: 'player' | 'rival' | 'combat' | 'system'; }
 export interface Battle {
+  signature?: { card: SignatureCard; used: boolean };
+  playerSignature?: { card: SignatureCard; used: boolean };
   player: Fighter;
   rival: Fighter;
   turn: Side;
@@ -86,8 +105,10 @@ function createFighter(): Fighter {
   return { health: MAX_HEALTH, energy: 3, deck, hand: [starter, ...deck.splice(0, 4)], units: [null, null, null, null], fatigue: 0 };
 }
 
-export function newBattle(): Battle {
+export function newBattle(signature?: SignatureCard, playerSignature?: SignatureCard): Battle {
   return {
+    signature: signature && { card: signature, used: false },
+    playerSignature: playerSignature && { card: playerSignature, used: false },
     player: createFighter(), rival: createFighter(), turn: 'player', round: 1, winner: null,
     events: [{ message: 'The duel begins. Choose a card to summon your first creature.', type: 'system' }]
   };
@@ -101,7 +122,7 @@ function log(battle: Battle, message: string, type: BattleEvent['type']): void {
 export function attackPower(unit: Unit, lane: number): number {
   const affinity = LANES[lane].realm;
   const power = unit.card.attack! + (affinity === unit.card.realm || affinity === 'wild' ? 1 : 0);
-  return unit.empowered ? power * 2 : power;
+  return Math.max(0, (unit.empowered ? power * 2 : power) + (unit.attackBonus ?? 0));
 }
 
 export function maxUnitHealth(unit: Unit): number {
@@ -115,6 +136,41 @@ export function slotLabel(side: Side, lane: number, unit: Unit | null): string {
   const pact = unit.empowered ? ', Blood Pact active' : '';
   const mirror = unit.reflectTrap ? ', Mirror Trap armed' : '';
   return `${location}, ${stats}${pact}${mirror}`;
+}
+
+export function summonSignature(battle: Battle): boolean {
+  const signature = battle.signature;
+  if (!signature || signature.used || battle.turn !== 'rival' || battle.winner) return false;
+  const units = battle.rival.units;
+  const sacrifices = units.flatMap((unit, lane) => unit ? [{ unit, lane }] : [])
+    .sort((a, b) => attackPower(a.unit, a.lane) - attackPower(b.unit, b.lane) || a.unit.health - b.unit.health);
+  if (sacrifices.length < 2) return false;
+
+  const [first, second] = sacrifices;
+  const card = signature.card;
+  const summon = { card, health: card.health };
+  const lane = attackPower(summon, first.lane) >= attackPower(summon, second.lane) ? first.lane : second.lane;
+  return sacrifice(battle, 'rival', lane, lane === first.lane ? second.lane : first.lane);
+}
+
+export function summonPlayerSignature(battle: Battle, firstLane: number, secondLane: number): boolean {
+  return sacrifice(battle, 'player', firstLane, secondLane);
+}
+
+function sacrifice(battle: Battle, side: Side, firstLane: number, secondLane: number): boolean {
+  const signature = side === 'player' ? battle.playerSignature : battle.signature;
+  if (!signature || signature.used || battle.turn !== side || battle.winner || firstLane === secondLane) return false;
+  const units = battle[side].units;
+  const first = units[firstLane];
+  const second = units[secondLane];
+  if (!first || !second) return false;
+  const { card } = signature;
+  units[firstLane] = { card, health: card.health };
+  units[secondLane] = null;
+  signature.used = true;
+  const actor = side === 'player' ? 'You sacrifice' : 'Rival sacrifices';
+  log(battle, `${actor} ${first.card.name} and ${second.card.name} to summon ${card.name} in ${LANES[firstLane].name}.`, side);
+  return true;
 }
 
 export function canPlay(battle: Battle, side: Side, handIndex: number, lane: number): boolean {
@@ -146,12 +202,8 @@ export function playCard(battle: Battle, side: Side, handIndex: number, lane: nu
   if (card.effect === 'damage') {
     const enemy = battle[other(side)];
     const target = enemy.units[lane]!;
-    target.health -= card.amount!;
     log(battle, `${actor} cast${side === 'rival' ? 's' : ''} ${card.name} on ${target.card.name}.`, side);
-    if (target.health <= 0) {
-      enemy.units[lane] = null;
-      log(battle, `${target.card.name} was defeated.`, 'combat');
-    }
+    damageUnit(battle, enemy, lane, card.amount!);
   } else if (card.effect === 'empower') {
     const target = fighter.units[lane]!;
     fighter.health -= card.amount!;
@@ -173,34 +225,88 @@ export function playCard(battle: Battle, side: Side, handIndex: number, lane: nu
   return true;
 }
 
+function damageUnit(battle: Battle, fighter: Fighter, lane: number, damage: number): void {
+  const unit = fighter.units[lane]!;
+  unit.health -= damage;
+  if (unit.health <= 0) {
+    fighter.units[lane] = null;
+    log(battle, `${unit.card.name} was defeated.`, 'combat');
+  }
+}
+
+function applySkill(battle: Battle, side: Side, attacker: Unit, lane: number, blocked: boolean, skill: Skill): void {
+  const ally = battle[side];
+  const enemy = battle[other(side)];
+  const defender = enemy.units[lane];
+  switch (skill) {
+    case 'venom':
+      enemy.units.forEach((unit, index) => {
+        if (unit && attackPower(unit, index) > 0) unit.attackBonus = (unit.attackBonus ?? 0) - 1;
+      });
+      break;
+    case 'embers':
+      enemy.units.forEach((unit, index) => {
+        if (unit) damageUnit(battle, enemy, index, 1);
+      });
+      break;
+    case 'tide':
+      for (const unit of ally.units) {
+        if (unit) unit.health = Math.min(maxUnitHealth(unit), unit.health + 2);
+      }
+      break;
+    case 'trick':
+      if (blocked) enemy.health = Math.max(0, enemy.health - 2);
+      break;
+    case 'roots':
+      attacker.health = Math.min(maxUnitHealth(attacker), attacker.health + 3);
+      break;
+    case 'eclipse':
+      ally.health = Math.min(MAX_HEALTH, ally.health + 2);
+      break;
+    case 'rally':
+      for (const unit of ally.units) {
+        if (unit && unit !== attacker) unit.attackBonus = (unit.attackBonus ?? 0) + 1;
+      }
+      break;
+    case 'frost':
+      if (defender) defender.attackBonus = (defender.attackBonus ?? 0) - attackPower(defender, lane);
+      break;
+    case 'drain': {
+      const stolen = Math.min(2, enemy.health);
+      enemy.health -= stolen;
+      ally.health = Math.min(MAX_HEALTH, ally.health + stolen);
+      break;
+    }
+  }
+  if (enemy.health === 0) battle.winner = side;
+}
+
 export function resolveLane(battle: Battle, side: Side, lane: number): void {
   if (battle.winner || battle.turn !== side) return;
   const attacker = battle[side].units[lane];
   const enemy = battle[other(side)];
   if (!attacker) return;
   const defender = enemy.units[lane];
-  const damage = attackPower(attacker, lane);
+  const damage = attackPower(attacker, lane) + (defender && attacker.card.skills?.includes('flare') ? 3 : 0);
   if (!defender) {
     enemy.health = Math.max(0, enemy.health - damage);
     log(battle, `${attacker.card.name} deals ${damage} direct damage.`, 'combat');
     if (enemy.health === 0) battle.winner = side;
-    return;
-  }
-  if (defender.reflectTrap) {
+  } else if (defender.reflectTrap) {
     enemy.units[lane] = null;
-    attacker.health -= damage;
     log(battle, `${defender.card.name} vanishes. Mirror Trap reflects ${damage} damage to ${attacker.card.name}.`, 'combat');
-    if (attacker.health <= 0) {
-      battle[side].units[lane] = null;
-      log(battle, `${attacker.card.name} was defeated.`, 'combat');
-    }
+    damageUnit(battle, battle[side], lane, damage);
     return;
+  } else {
+    log(battle, `${attacker.card.name} hits ${defender.card.name} for ${damage}.`, 'combat');
+    damageUnit(battle, enemy, lane, damage);
   }
-  defender.health -= damage;
-  log(battle, `${attacker.card.name} hits ${defender.card.name} for ${damage}.`, 'combat');
-  if (defender.health <= 0) {
-    enemy.units[lane] = null;
-    log(battle, `${defender.card.name} was defeated.`, 'combat');
+  if (attacker.card.skills && !battle.winner) {
+    for (const skill of attacker.card.skills) {
+      applySkill(battle, side, attacker, lane, !!defender, skill);
+      if (battle.winner) break;
+    }
+    log(battle, `${attacker.card.name}: ${attacker.card.description}`, 'combat');
   }
 }
 
@@ -220,7 +326,7 @@ export function nextTurn(battle: Battle): void {
   log(battle, battle.turn === 'player' ? `Round ${battle.round} — your turn.` : 'The rival is planning their move.', 'system');
 }
 
-export function chooseAiMove(battle: Battle): { handIndex: number; lane: number } | null {
+export function chooseAiMove(battle: Battle, preference?: RivalPreference): { handIndex: number; lane: number } | null {
   let best: { handIndex: number; lane: number; score: number } | null = null;
   for (let handIndex = 0; handIndex < battle.rival.hand.length; handIndex++) {
     const card = battle.rival.hand[handIndex];
@@ -253,6 +359,7 @@ export function chooseAiMove(battle: Battle): { handIndex: number; lane: number 
         if (!enemy && power >= battle.player.health) score += 100;
       }
       score -= card.cost * 0.4;
+      if (preference) score += preference(card, enemy, lane);
       if (!best || score > best.score) best = { handIndex, lane, score };
     }
   }

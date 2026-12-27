@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": {"outDir": "./out-tsc/app"},
+  "compilerOptions": {"outDir": "./out-tsc/app", "rewriteRelativeImportExtensions": true},
   "files": ["src/main.ts"]
 }

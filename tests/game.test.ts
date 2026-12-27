@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CARDS, LANES, MAX_HEALTH, attackPower, canPlay, chooseAiMove, newBattle, nextTurn, playCard, resolveLane } from '../src/app/game.ts';
+import { CARDS, LANES, MAX_HEALTH, attackPower, canPlay, chooseAiMove, newBattle, nextTurn, playCard, resolveLane, summonSignature, summonPlayerSignature } from '../src/app/game.ts';
+import { createHero } from '../src/app/hero.ts';
+import { CHAPTERS } from '../src/app/story.ts';
 import type { Card } from '../src/app/game.ts';
 
 const card = (id: string): Card => CARDS.find(candidate => candidate.id === id)!;
@@ -164,6 +166,109 @@ test('turn changes refill energy, draw a card and increase fatigue', () => {
   nextTurn(battle);
   nextTurn(battle);
   assert.equal(battle.player.health, 27);
+});
+
+test('a custom hero requires exactly three distinct skills', () => {
+  assert.equal(createHero(['venom', 'embers']), null);
+  assert.equal(createHero(['venom', 'venom', 'embers']), null);
+  assert.equal(createHero(['venom', 'embers', 'tide', 'trick']), null);
+  const hero = createHero(['venom', 'embers', 'tide'])!;
+  assert.deepEqual(hero.skills, ['venom', 'embers', 'tide']);
+  assert.ok(CHAPTERS.every(chapter => chapter.signature.art !== hero.art && chapter.signature.id !== hero.id));
+  assert.ok(CARDS.every(card => card.art !== hero.art && card.id !== hero.id));
+  const other = createHero(hero.skills, hero.art.seed + 1)!;
+  assert.notDeepEqual(other.art, hero.art);
+  assert.deepEqual(createHero(hero.skills, hero.art.seed), hero);
+});
+
+test('player sacrifices two chosen allies and all three skills fire on a single strike', () => {
+  const hero = createHero(['venom', 'embers', 'tide'])!;
+  const battle = newBattle(CHAPTERS[1].signature, hero);
+  battle.player.units[0] = { card: card('ent'), health: 4 };
+  battle.player.units[1] = { card: card('fox'), health: 2 };
+  battle.player.units[3] = { card: card('spore'), health: 2 };
+  battle.rival.units[0] = { card: card('ent'), health: 7 };
+  assert.equal(summonPlayerSignature(battle, 1, 1), false);
+  assert.equal(summonPlayerSignature(battle, 1, 2), false);
+  assert.equal(battle.player.units[1]?.card, card('fox'));
+  assert.ok(summonPlayerSignature(battle, 3, 1));
+  assert.equal(battle.player.units[3]?.card, hero);
+  assert.equal(battle.player.units[1], null);
+  assert.equal(summonPlayerSignature(battle, 0, 3), false);
+  assert.equal(battle.signature?.used, false);
+  resolveLane(battle, 'player', 3);
+  assert.equal(attackPower(battle.rival.units[0]!, 0), 4);
+  assert.equal(battle.rival.units[0]?.health, 6);
+  assert.equal(battle.player.units[0]?.health, 6);
+});
+
+test('Mirror Trap reflects a signature hit before its other skills activate', () => {
+  const hero = createHero(['venom', 'flare', 'embers'])!;
+  const battle = newBattle(undefined, hero);
+  battle.player.units[0] = { card: hero, health: hero.health };
+  battle.rival.units[0] = { card: card('beetle'), health: 4, reflectTrap: true };
+  battle.rival.units[1] = { card: card('fox'), health: 2 };
+  resolveLane(battle, 'player', 0);
+  assert.equal(battle.rival.units[0], null);
+  assert.equal(battle.player.units[0], null);
+  assert.equal(battle.rival.units[1]?.health, 2);
+  assert.equal(attackPower(battle.rival.units[1]!, 1), 3);
+});
+
+test('Blood Pact doubles health for signature healing and venom still subtracts one attack', () => {
+  const hero = createHero(['venom', 'tide', 'roots'])!;
+  const battle = newBattle(CHAPTERS[0].signature, hero);
+  battle.player.units[0] = { card: hero, health: 4 };
+  battle.player.hand = [card('pact')];
+  assert.ok(playCard(battle, 'player', 0, 0));
+  resolveLane(battle, 'player', 0);
+  assert.equal(battle.player.units[0]?.health, 12);
+  nextTurn(battle);
+  battle.rival.units[1] = { card: CHAPTERS[0].signature, health: 5 };
+  resolveLane(battle, 'rival', 1);
+  assert.equal(attackPower(battle.player.units[0]!, 0), 7);
+});
+
+test('signature summons consume two allied creatures exactly once per story duel', () => {
+  for (const { signature } of CHAPTERS) {
+    const battle = newBattle(signature);
+    const first = { card: card('spore'), health: 3 };
+    const second = { card: card('fox'), health: 2 };
+    battle.rival.units[0] = first;
+    battle.rival.units[1] = second;
+    assert.equal(summonSignature(battle), false);
+    nextTurn(battle);
+    battle.rival.units[1] = null;
+    assert.equal(summonSignature(battle), false);
+    assert.equal(battle.rival.units[0], first);
+    battle.rival.units[1] = second;
+    assert.ok(summonSignature(battle));
+    assert.deepEqual(battle.rival.units.filter(Boolean), [{ card: signature, health: signature.health }]);
+    battle.rival.units[2] = first;
+    battle.rival.units[3] = second;
+    assert.equal(summonSignature(battle), false);
+  }
+});
+
+test('Viper weakens every opposing creature per strike without changing the shared card', () => {
+  const battle = newBattle(CHAPTERS[0].signature);
+  nextTurn(battle);
+  battle.rival.units[0] = { card: card('spore'), health: 3 };
+  battle.rival.units[1] = { card: card('spore'), health: 3 };
+  assert.ok(summonSignature(battle));
+  const viper = battle.rival.units[0]!;
+  battle.player.units = LANES.map(() => ({ card: card('ent'), health: 7 }));
+  const powers = () => battle.player.units.map((unit, lane) => attackPower(unit!, lane));
+  const initial = powers();
+  resolveLane(battle, 'rival', 0);
+  assert.deepEqual(powers(), initial.map(power => power - 1));
+  assert.equal(attackPower(viper, 0), 3);
+  battle.player.units[0] = null;
+  resolveLane(battle, 'rival', 0);
+  assert.equal(attackPower(battle.player.units[1]!, 1), initial[1] - 2);
+  for (let i = 0; i < 4; i++) resolveLane(battle, 'rival', 0);
+  assert.equal(attackPower(battle.player.units[1]!, 1), 0);
+  assert.equal(attackPower({ card: card('ent'), health: 7 }, 1), initial[1]);
 });
 
 test('AI moves stay legal and complete matches end within 100 turns', () => {

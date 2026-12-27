@@ -5,6 +5,7 @@ import { Battle, Realm, Side, Unit, LANES } from './game';
 import { attackStyle, BattleEffects, CombatCue, ELEMENTAL_EFFECTS } from './battle-effects';
 import { SurfaceLibrary } from './visual-materials';
 import { coloredStone, curvedTube, leaf } from './model-sculpting';
+import { portraitUrl } from './hero-portrait';
 
 export interface LaneTarget { side: Side; lane: number; }
 export interface TargetPosition extends LaneTarget { x: number; top: number; width: number; height: number; }
@@ -70,7 +71,7 @@ export class BattleScene {
   private readonly camera = new THREE.OrthographicCamera(-7, 7, 4, -4, 0.1, 60);
   private readonly slots: BoardSlot[] = [];
   private readonly elementTiles: ElementTile[] = [];
-  private readonly textures = new Map<number, THREE.Texture>();
+  private readonly textures = new Map<number | string, THREE.Texture>();
   private readonly departing: Departing[] = [];
   private readonly surfaces = new SurfaceLibrary();
   private readonly effects: BattleEffects;
@@ -141,10 +142,11 @@ export class BattleScene {
         this.effects.elementalSurge(new THREE.Vector3(slot.x, 0.27, 0), LANES[strike.lane].realm, strike.side, now);
         const id = slot.visual.unit.card.id;
         const direction = strike.side === 'player' ? -1 : 1;
-        const heights: Record<string, number> = { salamander: 0.76, phoenix: 1.76, spore: 2.05, wolf: 1.53, witch: 1.36, elemental: 1.2 };
+        const heights: Record<string, number> = { 'custom-hero': 1.56, viper: 1.65, salamander: 0.76, phoenix: 1.76, spore: 2.05, wolf: 1.53, witch: 1.36, elemental: 1.2 };
         const height = heights[id] ?? 1.1;
         const x = slot.x + (id === 'spore' ? direction * 0.67 : 0);
-        this.effects.travel(new THREE.Vector3(x, SURFACE + height * slot.visual.model.displayScale, slot.z + direction * 0.42), new THREE.Vector3(slot.x, SURFACE + 0.95, -slot.z), id, now);
+        const reach = id === 'custom-hero' ? 1.05 * slot.visual.model.displayScale : 0.42;
+        this.effects.travel(new THREE.Vector3(x, SURFACE + height * slot.visual.model.displayScale, slot.z + direction * reach), new THREE.Vector3(slot.x, SURFACE + 0.95, -slot.z), id, now);
       }
     } else if (!strike) {
       this.attack = null;
@@ -153,6 +155,13 @@ export class BattleScene {
       if (now - cue.time < 500) {
         const target = this.slots.find(slot => slot.side === cue.side && slot.lane === cue.lane);
         if (target) this.effects.resolve(cue, this.position(target), now);
+        if (cue.cardId === 'viper') {
+          for (const slot of this.slots) {
+            if (slot.side === cue.side && slot !== target && slot.visual) {
+              this.effects.summon(this.position(slot), '#8dfb39', now);
+            }
+          }
+        }
       }
       this.lastCue = cue;
     }
@@ -290,14 +299,16 @@ export class BattleScene {
   private summon(slot: BoardSlot, unit: Unit, now: number): void {
     const root = new THREE.Group();
     root.position.set(slot.x, SURFACE + 0.05, slot.z);
-    const model = createCreatureModel(unit.card.id, this.surfaces);
-    model.scale.setScalar(this.reducedMotion ? model.displayScale : 0.01);
-    let texture = this.textures.get(unit.card.art);
+    const art = unit.card.art;
+    const source = typeof art === 'number' ? `assets/card-${art}.jpg` : portraitUrl(art);
+    let texture = this.textures.get(source);
     if (!texture) {
-      texture = new THREE.TextureLoader().load(`assets/card-${unit.card.art}.jpg`);
+      texture = new THREE.TextureLoader().load(source);
       texture.colorSpace = THREE.SRGBColorSpace;
-      this.textures.set(unit.card.art, texture);
+      this.textures.set(source, texture);
     }
+    const model = createCreatureModel(typeof art === 'number' ? unit.card.id : art, this.surfaces);
+    model.scale.setScalar(this.reducedMotion ? model.displayScale : 0.01);
     const card = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 1.18), new THREE.MeshBasicMaterial({ map: texture, color: '#fff1d0', transparent: true, side: THREE.DoubleSide, depthWrite: false }));
     card.position.set(0, 0.58, 0.76);
     card.rotation.x = -0.48;
@@ -380,7 +391,7 @@ export class BattleScene {
       visual.card.position.y = 0.48 + born * 0.8;
       visual.card.rotation.y = born * 0.7;
       visual.root.position.set(slot.x, SURFACE + 0.05, slot.z);
-      const quadruped = ['fox', 'wolf', 'salamander'].includes(visual.unit.card.id);
+      const quadruped = ['fox', 'wolf', 'salamander', 'custom-hero'].includes(visual.unit.card.id);
       const idleYaw = (slot.side === 'player' ? 1 : -1) * (quadruped ? 0.73 : 0.23);
       visual.model.rotation.set(0, idleYaw, 0);
       const hit = (now - visual.hit) / 360;
